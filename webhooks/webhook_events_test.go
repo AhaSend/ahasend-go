@@ -158,6 +158,7 @@ func TestKnownValuesMatchSpec(t *testing.T) {
 				string(ChangedFieldEmail),
 				string(ChangedFieldFirstName),
 				string(ChangedFieldLastName),
+				string(ChangedFieldLanguage),
 				string(ChangedFieldStatus),
 				string(ChangedFieldStatusReason),
 				string(ChangedFieldAttributes),

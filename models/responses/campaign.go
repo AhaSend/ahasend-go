@@ -52,7 +52,8 @@ type CampaignListItem struct {
 	Object    string    `json:"object"`
 	ID        uuid.UUID `json:"id"`
 	CreatedAt time.Time `json:"created_at"`
-	// UpdatedAt is when the campaign's own fields last changed.
+	// UpdatedAt is when the campaign last changed, its design and audience
+	// included.
 	UpdatedAt time.Time `json:"updated_at"`
 	// Name is the campaign name the dashboard shows. Recipients do not see
 	// it.

@@ -69,3 +69,24 @@ func TestBatchUpsertContactsResponseDecodesOrderedOutcomes(t *testing.T) {
 	assert.Equal(t, "attribute score has the wrong type", response.Data[2].Reason)
 	assert.Nil(t, response.Data[2].Contact)
 }
+
+func TestContactDecodesLanguage(t *testing.T) {
+	german := "de"
+
+	tests := []struct {
+		name string
+		json string
+		want *string
+	}{
+		{name: "a language code", json: `"de"`, want: &german},
+		{name: "no language", json: `null`, want: nil},
+	}
+
+	for _, tt := range tests {
+		t.Run(tt.name, func(t *testing.T) {
+			var contact Contact
+			require.NoError(t, json.Unmarshal([]byte(`{"email":"person@example.com","language":`+tt.json+`}`), &contact))
+			assert.Equal(t, tt.want, contact.Language)
+		})
+	}
+}

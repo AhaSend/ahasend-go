@@ -360,7 +360,9 @@ TestCampaign Test Campaign
 
 # Sends a test of a draft campaign to up to 5 addresses
 
-Each address gets the design with placeholders for the contact's fields. A
+The subject starts with "[TEST] ". An address that is a contact of the
+account gets the design with that contact's fields, as the campaign's send
+fills them; any other address gets placeholders for the contact's fields. A
 campaign with any issue but unsubscribe_link_missing is refused with 400 and
 the issues; AsCampaignNotReady returns them. The issue text_unchecked clears by
 itself: call again in a moment. An account can send 50 test
