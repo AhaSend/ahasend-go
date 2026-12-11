@@ -2503,7 +2503,7 @@ components:
         updated_at:
           type: string
           format: date-time
-          description: When the campaign's own fields last changed
+          description: When the campaign last changed, its design and audience included
         name:
           type: string
           description: Campaign name, as it appears in the dashboard. Recipients do not see it.
@@ -3638,6 +3638,22 @@ components:
           type: [string, 'null']
         last_name:
           type: [string, 'null']
+        language:
+          type: [string, 'null']
+          description: |
+            The contact's language. It takes a language tag in any case, with
+            `-` or `_` (`de`, `de-AT`, `pt_BR`, `deu`), or the English or
+            native name of a language (`German`, `Deutsch`), and stores the
+            base language code: `de-AT` and `German` store `de`. An empty or
+            blank string, an omitted field and null give no language.
+
+            `attributes.language` is another name for this field, and a null
+            there fails the request, as a null attribute does. When `language`
+            is a string and `attributes.language` is also given, the two must
+            give the same result, else the request fails with `language must
+            be the same language as attributes.language`. A value that is not
+            a language fails with `language must be a language code such as
+            de, or a language name such as German`.
         status:
           type: [string, 'null']
           enum: [enabled, disabled, blocked, null]
@@ -3651,13 +3667,16 @@ components:
           type: [object, 'null']
           description: |
             Values are validated against dashboard-managed account attribute
-            definitions. Attribute members cannot be null.
+            definitions. Attribute members cannot be null. The key `language`
+            is another name for the `language` field: it sets the contact's
+            language and is not stored as an attribute.
           additionalProperties:
             $ref: '#/components/schemas/CanonicalContactAttributeValue'
       example:
         email: "person@example.com"
         first_name: "Pat"
         last_name: "Example"
+        language: "de"
         status: enabled
         status_reason: null
         unsubscribed: false
@@ -3685,6 +3704,21 @@ components:
           type: [string, 'null']
         last_name:
           type: [string, 'null']
+        language:
+          type: [string, 'null']
+          description: |
+            The contact's language, as in `CreateContactRequest`: a language
+            tag or the English or native name of a language, stored as the
+            base language code. An empty or blank string removes the language.
+            Omitted or null leaves it unchanged, and gives a new contact no
+            language.
+            `attributes.language` is another name for this field; a null
+            `attributes.language` removes the language. When `language` is a
+            string and `attributes.language` is also given, the two must give
+            the same result, else the input fails with `language must be the
+            same language as attributes.language`. A value that is not a
+            language fails the input with `language must be a language code
+            such as de, or a language name such as German`.
         status:
           type: [string, 'null']
           enum: [enabled, disabled, blocked, null]
@@ -3694,7 +3728,10 @@ components:
           type: [boolean, 'null']
         attributes:
           type: [object, 'null']
-          description: A present object is merged; null members remove existing keys.
+          description: |
+            A present object is merged; null members remove existing keys.
+            The key `language` is another name for the `language` field and is
+            not stored as an attribute.
           additionalProperties:
             oneOf:
               - $ref: '#/components/schemas/CanonicalContactAttributeValue'
@@ -3769,6 +3806,7 @@ components:
         - email
         - first_name
         - last_name
+        - language
         - status
         - status_reason
         - unsubscribed
@@ -3801,6 +3839,13 @@ components:
           type: string
         last_name:
           type: string
+        language:
+          type: [string, 'null']
+          description: |
+            The contact's language as a base language code, such as `de`,
+            `pt` or `fil`, or null when the contact has no language. The pages
+            that a recipient opens from an email, such as the unsubscribe
+            page, use it before the account's default language.
         status:
           type: string
           enum: [enabled, disabled, blocked]
@@ -3837,6 +3882,20 @@ components:
           type: [string, 'null']
         last_name:
           type: [string, 'null']
+        language:
+          type: [string, 'null']
+          description: |
+            The contact's language, as in `CreateContactRequest`: a language
+            tag or the English or native name of a language, stored as the
+            base language code. An empty or blank string removes the language.
+            Omitted or null leaves it unchanged. `attributes.language` is another name
+            for this field; a null `attributes.language` removes the
+            language. When `language` is a string and `attributes.language` is
+            also given, the two must give the same result, else the request
+            fails with `language must be the same language as
+            attributes.language`. A value that is not a language fails with
+            `language must be a language code such as de, or a language name
+            such as German`.
         status:
           type: [string, 'null']
           enum: [enabled, disabled, blocked, null]
@@ -4446,9 +4505,10 @@ components:
       description: |
         One rule. `field` names what it reads:
 
-        - `email`, `first_name`, `last_name`, `created_at` (when the contact
-          was created), or `attributes.<key>` for a contact field of the
-          account. The operators and values are those of the field's type:
+        - `email`, `first_name`, `last_name`, `language`, `created_at` (when
+          the contact was created), or `attributes.<key>` for a contact field
+          of the account. The operators and values are those of the field's
+          type:
           text fields take `equal`, `not_equal`, `contains`, `not_contains`,
           `begins_with`, `not_begins_with`, `ends_with`, `not_ends_with`,
           `is_empty` and `is_not_empty`; number fields `equal`, `not_equal`,
@@ -4462,6 +4522,10 @@ components:
           `is_not_null`; `email`, `first_name`, `last_name`, `created_at` and
           custom text fields do not. A negated operator also matches a
           contact that has no value for the field.
+        - `language` takes `equal` and `not_equal` with a language code such
+          as `de` or a language name such as `German`, which compare the
+          base language code that the contact stores, and `is_empty` and
+          `is_not_empty`, which match a contact without and with a language.
         - Custom date fields also take two rules that read only the month
           and day, so the year does not matter: `month_is` with a month
           from 1 (January) to 12 (December), and `anniversary_within` with
@@ -4506,7 +4570,7 @@ components:
       properties:
         field:
           type: string
-          description: '`email`, `first_name`, `last_name`, `created_at`, `attributes.<key>`, `list`, `campaign`, `any_campaign` or `campaign_count`'
+          description: '`email`, `first_name`, `last_name`, `language`, `created_at`, `attributes.<key>`, `list`, `campaign`, `any_campaign` or `campaign_count`'
         op:
           type: string
           enum:
@@ -11353,10 +11417,13 @@ paths:
     post:
       summary: Test Campaign
       description: |
-        Sends a test of a draft campaign to up to 5 addresses. Each address
-        gets the design with placeholders for the contact's fields; its
-        links lead to a contact that does not exist. A campaign with any
-        issue but `unsubscribe_link_missing` is refused with the issues.
+        Sends a test of a draft campaign to up to 5 addresses. The subject
+        starts with `[TEST] `. An address that is a contact of the account
+        gets the design with that contact's fields, as the campaign's send
+        fills them. Any other address gets placeholders for the contact's
+        fields. The unsubscribe and browser view links of a test work only
+        for a contact the campaign was sent to. A campaign with any issue
+        but `unsubscribe_link_missing` is refused with the issues.
 
         An account can send 50 test emails per day (UTC), counted per
         address, from the API and the dashboard together. An address the

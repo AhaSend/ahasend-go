@@ -38,6 +38,11 @@ const (
 //   - SegmentFieldEmail, SegmentFieldFirstName and SegmentFieldLastName are
 //     text fields, and SegmentFieldCreatedAt, when the contact was created,
 //     is a timestamp field. None of them takes the null operators.
+//   - SegmentFieldLanguage takes SegmentOpEqual or SegmentOpNotEqual with a
+//     language code such as "de" or a language name such as "German", which
+//     compare the base language code that the contact stores, and
+//     SegmentOpIsEmpty or SegmentOpIsNotEmpty, which match a contact without
+//     and with a language.
 //   - SegmentFieldList takes SegmentOpIn or SegmentOpNotIn and a list ID.
 //     SegmentOpIn means a confirmed membership of that list.
 //   - SegmentFieldCampaign takes a received, opened or clicked operator, or
@@ -51,6 +56,7 @@ const (
 	SegmentFieldEmail         = "email"
 	SegmentFieldFirstName     = "first_name"
 	SegmentFieldLastName      = "last_name"
+	SegmentFieldLanguage      = "language"
 	SegmentFieldCreatedAt     = "created_at"
 	SegmentFieldList          = "list"
 	SegmentFieldCampaign      = "campaign"
