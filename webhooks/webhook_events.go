@@ -376,6 +376,9 @@ type Contact struct {
 	Email     string `json:"email"`
 	FirstName string `json:"first_name"`
 	LastName  string `json:"last_name"`
+	// Language is the contact's language as a base language code, such as
+	// "de", or nil when the contact has no language.
+	Language *string `json:"language"`
 	// Status is "enabled", "disabled", or "blocked".
 	Status       string `json:"status"`
 	StatusReason string `json:"status_reason"`
@@ -466,6 +469,7 @@ const (
 	ChangedFieldEmail        ContactChangedField = "email"
 	ChangedFieldFirstName    ContactChangedField = "first_name"
 	ChangedFieldLastName     ContactChangedField = "last_name"
+	ChangedFieldLanguage     ContactChangedField = "language"
 	ChangedFieldStatus       ContactChangedField = "status"
 	ChangedFieldStatusReason ContactChangedField = "status_reason"
 	// ChangedFieldAttributes reports a change to any key of Attributes.

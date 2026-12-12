@@ -81,3 +81,34 @@ func TestUpdateContactRequestSendsExplicitZeroValues(t *testing.T) {
 	require.NoError(t, json.Unmarshal(encoded, &body))
 	assert.Equal(t, map[string]any{"first_name": "", "unsubscribed": false}, body)
 }
+
+func TestContactRequestsSendLanguageOnlyWhenSet(t *testing.T) {
+	german := "German"
+	cleared := ""
+
+	tests := []struct {
+		name    string
+		request any
+		want    string
+		absent  bool
+	}{
+		{name: "create with a language", request: CreateContactRequest{Email: "person@example.com", Language: &german}, want: `"language":"German"`},
+		{name: "create without a language", request: CreateContactRequest{Email: "person@example.com"}, absent: true},
+		{name: "update that removes the language", request: UpdateContactRequest{Language: &cleared}, want: `"language":""`},
+		{name: "update that leaves the language", request: UpdateContactRequest{}, absent: true},
+		{name: "batch with a language", request: BatchUpsertContactInput{Email: "person@example.com", Language: &german}, want: `"language":"German"`},
+		{name: "batch that leaves the language", request: BatchUpsertContactInput{Email: "person@example.com"}, absent: true},
+	}
+
+	for _, tt := range tests {
+		t.Run(tt.name, func(t *testing.T) {
+			encoded, err := json.Marshal(tt.request)
+			require.NoError(t, err)
+			if tt.absent {
+				assert.NotContains(t, string(encoded), `"language"`)
+				return
+			}
+			assert.Contains(t, string(encoded), tt.want)
+		})
+	}
+}

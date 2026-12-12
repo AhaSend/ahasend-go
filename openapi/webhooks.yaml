@@ -890,6 +890,7 @@ webhooks:
                   email: "someone@example.com"
                   first_name: "Ada"
                   last_name: "Lovelace"
+                  language: "en"
                   status: "enabled"
                   status_reason: ""
                   unsubscribed: false
@@ -914,7 +915,7 @@ webhooks:
       description: |
         &nbsp;
 
-        Triggered when a field of a contact changes: `email`, `first_name`, `last_name`, `status`, `status_reason`, or `attributes`.
+        Triggered when a field of a contact changes: `email`, `first_name`, `last_name`, `language`, `status`, `status_reason`, or `attributes`.
 
         `data.contact` is the contact as it was right after the change. `data.changed_fields` lists the fields whose values changed; a change to any key of `attributes` lists `attributes`. In rare cases, when two batch requests write the same new contact at the same time, `changed_fields` lists every field that the later request set.
 
@@ -948,6 +949,7 @@ webhooks:
                   email: "someone@example.com"
                   first_name: "Ada"
                   last_name: "Lovelace"
+                  language: "en"
                   status: "enabled"
                   status_reason: ""
                   unsubscribed: false
@@ -1002,6 +1004,7 @@ webhooks:
                   email: "someone@example.com"
                   first_name: "Ada"
                   last_name: "Lovelace"
+                  language: "en"
                   status: "enabled"
                   status_reason: ""
                   unsubscribed: false
@@ -1056,6 +1059,7 @@ webhooks:
                   email: "someone@example.com"
                   first_name: "Ada"
                   last_name: "Lovelace"
+                  language: "en"
                   status: "enabled"
                   status_reason: ""
                   unsubscribed: false
@@ -1123,6 +1127,7 @@ webhooks:
                   email: "someone@example.com"
                   first_name: "Ada"
                   last_name: "Lovelace"
+                  language: "en"
                   status: "enabled"
                   status_reason: ""
                   unsubscribed: false
@@ -1190,6 +1195,7 @@ webhooks:
                   email: "someone@example.com"
                   first_name: "Ada"
                   last_name: "Lovelace"
+                  language: "en"
                   status: "enabled"
                   status_reason: ""
                   unsubscribed: false
@@ -1264,6 +1270,7 @@ webhooks:
                   email: "someone@example.com"
                   first_name: "Ada"
                   last_name: "Lovelace"
+                  language: "en"
                   status: "enabled"
                   status_reason: ""
                   unsubscribed: false
@@ -1335,6 +1342,7 @@ webhooks:
                   email: "someone@example.com"
                   first_name: "Ada"
                   last_name: "Lovelace"
+                  language: "en"
                   status: "enabled"
                   status_reason: ""
                   unsubscribed: false
@@ -2291,13 +2299,14 @@ components:
                 `unsubscribed` or `unsubscribed_at`: the unsubscribe from all
                 lists sends `contact.unsubscribed` and `contact.subscribed`.
 
-                Known values: `email`, `first_name`, `last_name`, `status`,
-                `status_reason`, and `attributes`. This is **not** a closed
-                set: a new contact field can appear here.
+                Known values: `email`, `first_name`, `last_name`, `language`,
+                `status`, `status_reason`, and `attributes`. This is **not** a
+                closed set: a new contact field can appear here.
               x-known-values:
                 - email
                 - first_name
                 - last_name
+                - language
                 - status
                 - status_reason
                 - attributes
@@ -2386,6 +2395,7 @@ components:
         - email
         - first_name
         - last_name
+        - language
         - status
         - status_reason
         - unsubscribed
@@ -2418,6 +2428,13 @@ components:
           type: string
         last_name:
           type: string
+        language:
+          type: [string, 'null']
+          description: |
+            The contact's language as a base language code, such as `de`,
+            `pt` or `fil`, or null when the contact has no language. The pages
+            that a recipient opens from an email, such as the unsubscribe
+            page, use it before the account's default language.
         status:
           type: string
           enum: [enabled, disabled, blocked]

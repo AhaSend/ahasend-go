@@ -6,6 +6,24 @@ this project adheres to [Semantic Versioning](https://semver.org/).
 
 ## [Unreleased]
 
+### Added
+
+- `responses.Contact`, `requests.CreateContactRequest`, `requests.UpdateContactRequest` and
+  `requests.BatchUpsertContactInput` gain `Language`, the contact's language. A request takes a
+  language code such as `de` or `de-AT`, or a language name such as `German`; the API stores the
+  base code, `de`. In an update, nil leaves the language as it is and a pointer to `""` removes it.
+  Code that builds these requests with an unkeyed struct literal must name the fields.
+- `common.SegmentFieldLanguage`, a segment condition on the contact's language.
+- `webhooks.Contact` gains `Language`, and `webhooks.ChangedFieldLanguage` names a change of the
+  language in `contact.updated`.
+
+### Changed
+
+- The `TestCampaign` documentation says that a test to an address of one of your contacts gets
+  that contact's fields, and that the subject of a test starts with `[TEST] `.
+- The documentation of `responses.Campaign.UpdatedAt` says that it changes with the campaign's
+  design and audience too.
+
 ## [0.8.0] — 2026-11-11
 
 ### Added
