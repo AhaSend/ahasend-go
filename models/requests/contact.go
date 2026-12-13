@@ -15,7 +15,11 @@ import (
 // language. Attributes["language"] is another name for Language; when both are
 // set, they must give the same language.
 type CreateContactRequest struct {
-	Email        string         `json:"email"`
+	Email string `json:"email"`
+	// ExternalID is your own ID for the contact, unique in the account, at
+	// most 255 characters. Nil or "" creates the contact without one. An ID
+	// that another contact has returns 409.
+	ExternalID   *string        `json:"external_id,omitempty"`
 	FirstName    *string        `json:"first_name,omitempty"`
 	LastName     *string        `json:"last_name,omitempty"`
 	Language     *string        `json:"language,omitempty"`
@@ -44,7 +48,11 @@ func (r CreateContactRequest) Validate() error {
 // attribute value removes that attribute from the contact. Language takes the
 // values of CreateContactRequest.Language.
 type UpdateContactRequest struct {
-	Email        *string        `json:"email,omitempty"`
+	Email *string `json:"email,omitempty"`
+	// ExternalID is your own ID for the contact, unique in the account, at
+	// most 255 characters. Nil leaves it as it is, and a pointer to ""
+	// removes it. An ID that another contact has returns 409.
+	ExternalID   *string        `json:"external_id,omitempty"`
 	FirstName    *string        `json:"first_name,omitempty"`
 	LastName     *string        `json:"last_name,omitempty"`
 	Language     *string        `json:"language,omitempty"`
@@ -60,7 +68,12 @@ type UpdateContactRequest struct {
 // language of an existing contact unchanged and gives a new contact none, and
 // "" removes it.
 type BatchUpsertContactInput struct {
-	Email        string         `json:"email"`
+	Email string `json:"email"`
+	// ExternalID is your own ID for the contact, unique in the account, at
+	// most 255 characters. Nil leaves it as it is and gives a new contact
+	// none, and "" removes it. The input fails when another contact has the
+	// ID, or another input of the batch has it too.
+	ExternalID   *string        `json:"external_id,omitempty"`
 	FirstName    *string        `json:"first_name,omitempty"`
 	LastName     *string        `json:"last_name,omitempty"`
 	Language     *string        `json:"language,omitempty"`
@@ -78,10 +91,12 @@ type BatchUpsertContactsRequest struct {
 // GetContactsParams represents the filters and pagination cursors accepted by
 // the contacts list endpoint.
 type GetContactsParams struct {
-	Limit      *int32
-	After      *string
-	Before     *string
-	Email      *string
+	Limit  *int32
+	After  *string
+	Before *string
+	Email  *string
+	// ExternalID is an exact external ID filter.
+	ExternalID *string
 	Status     *string
 	Subscribed *bool
 	FromTime   *time.Time

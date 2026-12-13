@@ -51,6 +51,7 @@ import (
 	"net/http"
 	"net/url"
 	"regexp"
+	"strconv"
 	"strings"
 	"time"
 	"unicode"
@@ -155,6 +156,21 @@ func WithIdempotencyKey(key string) RequestOption {
 			rc.Headers = make(map[string]string)
 		}
 		rc.Headers["Idempotency-Key"] = key
+	}
+}
+
+// WithIfMatchRevision sends If-Match: "<revision>", the revision in double
+// quotes, such as "3". Only UpdateAutomation and PublishAutomation read it:
+// pass the Revision of the automation that the change is made from. When the
+// automation's revision is another, the API refuses the request with 412
+// (ErrorTypePreconditionFailed) and changes nothing. Without the option, the
+// API checks no revision.
+func WithIfMatchRevision(revision int64) RequestOption {
+	return func(rc *RequestConfig) {
+		if rc.Headers == nil {
+			rc.Headers = make(map[string]string)
+		}
+		rc.Headers["If-Match"] = `"` + strconv.FormatInt(revision, 10) + `"`
 	}
 }
 

@@ -204,6 +204,13 @@ func TestUtilityFunctions(t *testing.T) {
 	assert.Equal(t, i, *ptrInt)
 }
 
+func TestWithIfMatchRevisionSendsTheRevisionInQuotes(t *testing.T) {
+	var config RequestConfig
+	applyRequestOptions(&config, []RequestOption{WithIfMatchRevision(7)})
+
+	assert.Equal(t, `"7"`, config.Headers["If-Match"])
+}
+
 func TestBuildPathEscapesEachValueIntoOneSegment(t *testing.T) {
 	tests := []struct {
 		name  string

@@ -86,6 +86,7 @@ func TestContactsAPIEmitsDeclaredTransport(t *testing.T) {
 					Limit:      ahasend.Int32(25),
 					After:      ahasend.String("after-cursor"),
 					Email:      ahasend.String("person@example.com"),
+					ExternalID: ahasend.String("crm-1042"),
 					Status:     ahasend.String("enabled"),
 					Subscribed: ahasend.Bool(true),
 					FromTime:   &fromTime,
@@ -207,6 +208,7 @@ func TestContactsAPIEmitsDeclaredTransport(t *testing.T) {
 				assert.Equal(t, "after-cursor", query.Get("after"))
 				assert.False(t, query.Has("before"))
 				assert.Equal(t, "person@example.com", query.Get("email"))
+				assert.Equal(t, "crm-1042", query.Get("external_id"))
 				assert.Equal(t, "enabled", query.Get("status"))
 				assert.Equal(t, "true", query.Get("subscribed"))
 				assert.Equal(t, fromTime.Format(time.RFC3339), query.Get("from_time"))

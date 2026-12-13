@@ -90,3 +90,24 @@ func TestContactDecodesLanguage(t *testing.T) {
 		})
 	}
 }
+
+func TestContactDecodesExternalID(t *testing.T) {
+	externalID := "crm-1042"
+
+	tests := []struct {
+		name string
+		json string
+		want *string
+	}{
+		{name: "an external ID", json: `"crm-1042"`, want: &externalID},
+		{name: "no external ID", json: `null`, want: nil},
+	}
+
+	for _, tt := range tests {
+		t.Run(tt.name, func(t *testing.T) {
+			var contact Contact
+			require.NoError(t, json.Unmarshal([]byte(`{"email":"person@example.com","external_id":`+tt.json+`}`), &contact))
+			assert.Equal(t, tt.want, contact.ExternalID)
+		})
+	}
+}

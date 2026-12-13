@@ -27,6 +27,7 @@ Query Parameters:
 - `after`: Cursor for the next page
 - `before`: Cursor for the previous page
 - `email`: Normalized exact email filter
+- `external_id`: Exact external ID filter
 - `status`: Contact status filter
 - `subscribed`: Global subscription-state filter
 - `from_time`: Include contacts created at or after this RFC3339 time
@@ -60,6 +61,9 @@ func (a *ContactsAPIService) GetContacts(
 	}
 	if params.Email != nil {
 		queryParams.Set("email", *params.Email)
+	}
+	if params.ExternalID != nil {
+		queryParams.Set("external_id", *params.ExternalID)
 	}
 	if params.Status != nil {
 		queryParams.Set("status", *params.Status)

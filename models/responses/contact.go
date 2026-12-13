@@ -13,8 +13,10 @@ type Contact struct {
 	CreatedAt time.Time `json:"created_at"`
 	UpdatedAt time.Time `json:"updated_at"`
 	Email     string    `json:"email"`
-	FirstName string    `json:"first_name"`
-	LastName  string    `json:"last_name"`
+	// ExternalID is your own ID for the contact, or nil when it has none.
+	ExternalID *string `json:"external_id"`
+	FirstName  string  `json:"first_name"`
+	LastName   string  `json:"last_name"`
 	// Language is the contact's language as a base language code, such as
 	// "de", or nil when the contact has no language. The pages that a
 	// recipient opens from an email, such as the unsubscribe page, use it
