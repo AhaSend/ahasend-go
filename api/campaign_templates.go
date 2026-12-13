@@ -184,6 +184,7 @@ DeleteCampaignTemplate Delete Campaign Template
 # Deletes a campaign template
 
 Campaigns made from it keep their own copies, and a second delete returns 404.
+Returns 409 while automations use the template, and the message names them.
 
 	@param ctx context.Context - for authentication, logging, cancellation, deadlines, tracing, etc. Passed from http.Request or context.Background().
 	@param accountId Account ID

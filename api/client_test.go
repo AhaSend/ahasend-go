@@ -38,10 +38,13 @@ func TestClientCreation(t *testing.T) {
 	// Test that all API services are initialized
 	assert.NotNil(t, client.AccountsAPI)
 	assert.NotNil(t, client.APIKeysAPI)
+	assert.NotNil(t, client.AutomationsAPI)
 	assert.NotNil(t, client.CampaignTemplatesAPI)
 	assert.NotNil(t, client.CampaignsAPI)
+	assert.NotNil(t, client.ContactFieldsAPI)
 	assert.NotNil(t, client.ContactsAPI)
 	assert.NotNil(t, client.DomainsAPI)
+	assert.NotNil(t, client.EventsAPI)
 	assert.NotNil(t, client.ListsAPI)
 	assert.NotNil(t, client.MessagesAPI)
 	assert.NotNil(t, client.RoutesAPI)
@@ -56,9 +59,12 @@ func TestClientCreation(t *testing.T) {
 
 	defaultClient := NewAPIClient()
 	require.NotNil(t, defaultClient)
+	assert.NotNil(t, defaultClient.AutomationsAPI)
 	assert.NotNil(t, defaultClient.CampaignTemplatesAPI)
 	assert.NotNil(t, defaultClient.CampaignsAPI)
+	assert.NotNil(t, defaultClient.ContactFieldsAPI)
 	assert.NotNil(t, defaultClient.ContactsAPI)
+	assert.NotNil(t, defaultClient.EventsAPI)
 	assert.NotNil(t, defaultClient.ListsAPI)
 	assert.NotNil(t, defaultClient.SegmentsAPI)
 	assert.NotNil(t, defaultClient.SubAccountsAPI)
@@ -202,6 +208,13 @@ func TestUtilityFunctions(t *testing.T) {
 	ptrInt := ahasend.Int(i)
 	assert.NotNil(t, ptrInt)
 	assert.Equal(t, i, *ptrInt)
+}
+
+func TestWithIfMatchRevisionSendsTheRevisionInQuotes(t *testing.T) {
+	var config RequestConfig
+	applyRequestOptions(&config, []RequestOption{WithIfMatchRevision(7)})
+
+	assert.Equal(t, `"7"`, config.Headers["If-Match"])
 }
 
 func TestBuildPathEscapesEachValueIntoOneSegment(t *testing.T) {

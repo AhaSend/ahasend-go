@@ -222,7 +222,8 @@ DeleteTemplate Delete Template
 
 # Deletes a transactional template
 
-Sends of it fail from then on.
+Sends of it fail from then on. Returns 409 while automations use the
+template, and the message names them.
 
 	@param ctx context.Context - for authentication, logging, cancellation, deadlines, tracing, etc. Passed from http.Request or context.Background().
 	@param accountId Account ID

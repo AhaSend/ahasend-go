@@ -24,6 +24,11 @@ const (
 	ErrorTypeConflict       ErrorType = "conflict"
 	ErrorTypeRateLimit      ErrorType = "rate_limit"
 	ErrorTypeIdempotency    ErrorType = "idempotency"
+	// ErrorTypePreconditionFailed is a 412: the If-Match revision of an
+	// UpdateAutomation or PublishAutomation is not the automation's current
+	// one, and nothing changed. Read the automation again and make the
+	// change on its current revision.
+	ErrorTypePreconditionFailed ErrorType = "precondition_failed"
 	// ErrorTypeIdempotencyConflict is the one retryable 409: an earlier
 	// request with the same idempotency key is still in flight, so the API
 	// has not decided the outcome yet. APIError.RetryAfter is the number of
@@ -240,7 +245,7 @@ func determineErrorType(statusCode int) ErrorType {
 	case http.StatusUnprocessableEntity:
 		return ErrorTypeIdempotency
 	case http.StatusPreconditionFailed:
-		return ErrorTypeIdempotency
+		return ErrorTypePreconditionFailed
 	case http.StatusTooManyRequests:
 		return ErrorTypeRateLimit
 	case http.StatusInternalServerError,

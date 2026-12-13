@@ -258,10 +258,13 @@ func NewAPIClientWithConfig(cfg *Configuration) *APIClient {
 	// API Services
 	c.APIKeysAPI = (*APIKeysAPIService)(&c.common)
 	c.AccountsAPI = (*AccountsAPIService)(&c.common)
+	c.AutomationsAPI = (*AutomationsAPIService)(&c.common)
 	c.CampaignTemplatesAPI = (*CampaignTemplatesAPIService)(&c.common)
 	c.CampaignsAPI = (*CampaignsAPIService)(&c.common)
+	c.ContactFieldsAPI = (*ContactFieldsAPIService)(&c.common)
 	c.ContactsAPI = (*ContactsAPIService)(&c.common)
 	c.DomainsAPI = (*DomainsAPIService)(&c.common)
+	c.EventsAPI = (*EventsAPIService)(&c.common)
 	c.ListsAPI = (*ListsAPIService)(&c.common)
 	c.MessagesAPI = (*MessagesAPIService)(&c.common)
 	c.RoutesAPI = (*RoutesAPIService)(&c.common)

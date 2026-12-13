@@ -51,6 +51,7 @@ import (
 	"net/http"
 	"net/url"
 	"regexp"
+	"strconv"
 	"strings"
 	"time"
 	"unicode"
@@ -158,6 +159,21 @@ func WithIdempotencyKey(key string) RequestOption {
 	}
 }
 
+// WithIfMatchRevision sends If-Match: "<revision>", the revision in double
+// quotes, such as "3". Only UpdateAutomation and PublishAutomation read it:
+// pass the Revision of the automation that the change is made from. When the
+// automation's revision is another, the API refuses the request with 412
+// (ErrorTypePreconditionFailed) and changes nothing. Without the option, the
+// API checks no revision.
+func WithIfMatchRevision(revision int64) RequestOption {
+	return func(rc *RequestConfig) {
+		if rc.Headers == nil {
+			rc.Headers = make(map[string]string)
+		}
+		rc.Headers["If-Match"] = `"` + strconv.FormatInt(revision, 10) + `"`
+	}
+}
+
 // WithRequestAPIKey sets an API key for this specific request (overrides client-level auth)
 func WithRequestAPIKey(key string) RequestOption {
 	return func(rc *RequestConfig) {
@@ -259,13 +275,19 @@ type APIClient struct {
 
 	AccountsAPI *AccountsAPIService
 
+	AutomationsAPI *AutomationsAPIService
+
 	CampaignTemplatesAPI *CampaignTemplatesAPIService
 
 	CampaignsAPI *CampaignsAPIService
 
+	ContactFieldsAPI *ContactFieldsAPIService
+
 	ContactsAPI *ContactsAPIService
 
 	DomainsAPI *DomainsAPIService
+
+	EventsAPI *EventsAPIService
 
 	ListsAPI *ListsAPIService
 
@@ -331,10 +353,13 @@ func NewAPIClient(opts ...ClientOption) *APIClient {
 	// API Services
 	c.APIKeysAPI = (*APIKeysAPIService)(&c.common)
 	c.AccountsAPI = (*AccountsAPIService)(&c.common)
+	c.AutomationsAPI = (*AutomationsAPIService)(&c.common)
 	c.CampaignTemplatesAPI = (*CampaignTemplatesAPIService)(&c.common)
 	c.CampaignsAPI = (*CampaignsAPIService)(&c.common)
+	c.ContactFieldsAPI = (*ContactFieldsAPIService)(&c.common)
 	c.ContactsAPI = (*ContactsAPIService)(&c.common)
 	c.DomainsAPI = (*DomainsAPIService)(&c.common)
+	c.EventsAPI = (*EventsAPIService)(&c.common)
 	c.ListsAPI = (*ListsAPIService)(&c.common)
 	c.MessagesAPI = (*MessagesAPIService)(&c.common)
 	c.RoutesAPI = (*RoutesAPIService)(&c.common)

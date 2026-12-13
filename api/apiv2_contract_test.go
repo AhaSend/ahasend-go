@@ -86,6 +86,7 @@ func TestContactsAPIEmitsDeclaredTransport(t *testing.T) {
 					Limit:      ahasend.Int32(25),
 					After:      ahasend.String("after-cursor"),
 					Email:      ahasend.String("person@example.com"),
+					ExternalID: ahasend.String("crm-1042"),
 					Status:     ahasend.String("enabled"),
 					Subscribed: ahasend.Bool(true),
 					FromTime:   &fromTime,
@@ -207,6 +208,7 @@ func TestContactsAPIEmitsDeclaredTransport(t *testing.T) {
 				assert.Equal(t, "after-cursor", query.Get("after"))
 				assert.False(t, query.Has("before"))
 				assert.Equal(t, "person@example.com", query.Get("email"))
+				assert.Equal(t, "crm-1042", query.Get("external_id"))
 				assert.Equal(t, "enabled", query.Get("status"))
 				assert.Equal(t, "true", query.Get("subscribed"))
 				assert.Equal(t, fromTime.Format(time.RFC3339), query.Get("from_time"))
@@ -425,6 +427,24 @@ func TestOpenAPIContactOperationsAndResponses(t *testing.T) {
 	assert.Contains(t, batch["409"].Headers, "Idempotent-Replayed")
 	assert.Contains(t, batch["409"].Headers, "Retry-After")
 	assert.Equal(t, "#/components/responses/IdempotencyPayloadMismatch", batch["422"].Ref)
+}
+
+func TestOpenAPIContactSchemasMatchModels(t *testing.T) {
+	tests := []struct {
+		schema string
+		model  any
+	}{
+		{schema: "Contact", model: responses.Contact{}},
+		{schema: "CreateContactRequest", model: requests.CreateContactRequest{}},
+		{schema: "UpdateContactRequest", model: requests.UpdateContactRequest{}},
+		{schema: "BatchUpsertContactInput", model: requests.BatchUpsertContactInput{}},
+	}
+
+	for _, tt := range tests {
+		t.Run(tt.schema, func(t *testing.T) {
+			assert.Equal(t, openAPISchemaProperties(t, tt.schema), modelJSONFields(tt.model))
+		})
+	}
 }
 
 const listResponseFixture = `{
@@ -1798,7 +1818,7 @@ func TestOpenAPITemplateOperationsAndResponses(t *testing.T) {
 		{path: template, method: "get", operationID: "getTemplate", scope: "templates:read", statuses: []string{"200", "400", "401", "403", "404", "429", "500"}},
 		{path: template, method: "put", operationID: "updateTemplate", scope: "templates:write", idempotent: true, statuses: []string{"200", "400", "401", "403", "404", "409", "422", "429", "500", "503"}},
 		{path: published, method: "get", operationID: "getPublishedTemplate", scope: "templates:read", statuses: []string{"200", "400", "401", "403", "404", "429", "500"}},
-		{path: template, method: "delete", operationID: "deleteTemplate", scope: "templates:delete", statuses: []string{"200", "400", "401", "403", "404", "429", "500"}},
+		{path: template, method: "delete", operationID: "deleteTemplate", scope: "templates:delete", statuses: []string{"200", "400", "401", "403", "404", "409", "429", "500"}},
 		{path: draft, method: "delete", operationID: "discardTemplateDraft", scope: "templates:write", raced: true, statuses: []string{"200", "400", "401", "403", "404", "429", "500", "503"}},
 		{path: publish, method: "post", operationID: "publishTemplate", scope: "templates:write", idempotent: true, raced: true, statuses: []string{"200", "400", "401", "403", "404", "409", "422", "429", "500", "503"}},
 		{path: versions, method: "get", operationID: "listTemplateVersions", scope: "templates:read", statuses: []string{"200", "400", "401", "403", "404", "429", "500"}},
@@ -2330,7 +2350,7 @@ func TestOpenAPICampaignOperationsAndResponses(t *testing.T) {
 		{path: campaignTemplates, method: "post", operationID: "createCampaignTemplate", scope: "templates:write", idempotent: true, conflict: idempotencyConflict, badRequest: markupErrorResponse, statuses: []string{"201", "400", "401", "403", "409", "422", "429", "500", "503"}},
 		{path: campaignTemplate, method: "get", operationID: "getCampaignTemplate", scope: "templates:read", statuses: []string{"200", "400", "401", "403", "404", "429", "500"}},
 		{path: campaignTemplate, method: "put", operationID: "updateCampaignTemplate", scope: "templates:write", idempotent: true, conflict: idempotencyConflict, badRequest: markupErrorResponse, statuses: []string{"200", "400", "401", "403", "404", "409", "422", "429", "500", "503"}},
-		{path: campaignTemplate, method: "delete", operationID: "deleteCampaignTemplate", scope: "templates:delete", statuses: []string{"200", "400", "401", "403", "404", "429", "500"}},
+		{path: campaignTemplate, method: "delete", operationID: "deleteCampaignTemplate", scope: "templates:delete", statuses: []string{"200", "400", "401", "403", "404", "409", "429", "500"}},
 		{path: campaigns, method: "get", operationID: "listCampaigns", scope: "campaigns:read", statuses: []string{"200", "400", "401", "403", "429", "500"}},
 		{path: campaigns, method: "post", operationID: "createCampaign", scope: "campaigns:write", idempotent: true, conflict: campaignCreateConflict, badRequest: markupErrorResponse, statuses: []string{"201", "400", "401", "403", "409", "422", "429", "500", "503"}},
 		{path: campaign, method: "get", operationID: "getCampaign", scope: "campaigns:read", statuses: []string{"200", "400", "401", "403", "404", "429", "500"}},

@@ -3,7 +3,7 @@
 [![Go Reference](https://pkg.go.dev/badge/github.com/AhaSend/ahasend-go.svg)](https://pkg.go.dev/github.com/AhaSend/ahasend-go)
 [![License: MIT](https://img.shields.io/github/license/ahasend/ahasend-go)](https://opensource.org/licenses/MIT)
 
-The Go SDK for the [AhaSend](https://ahasend.com) API. Use it to send email and to manage templates, contacts, lists, segments, campaigns, domains, webhooks, routes, suppressions and sub accounts.
+The Go SDK for the [AhaSend](https://ahasend.com) API. Use it to send email and custom events, and to manage templates, contacts, contact fields, lists, segments, campaigns, automations, domains, webhooks, routes, suppressions and sub accounts.
 
 It also:
 
@@ -322,6 +322,163 @@ for _, member := range members.Data {
 - Scopes: `segments:read` to list and read segments, preview a definition, and list a segment's members or a contact's segments, `segments:write` to create and update segments, and `segments:delete` to delete them. `PreviewSegment`, `GetSegmentContacts` and `GetContactSegments` also need `contacts:read`.
 - `CreateSegment` returns 409 when the account already has 100 segments, or when a list or campaign that the definition names is being changed. Unlike most writes, that refusal is not stored for the idempotency key, so a retry with the same key runs again, for example after you delete a segment. A 409 of type `ErrorTypeIdempotencyConflict` means an earlier request with the same key is still running; retry with the same key after its `RetryAfter`. `UpdateSegment` returns 409 while the segment is being changed, and `DeleteSegment` while the segment is being changed or a campaign still needs it. These refusals change nothing; call again later, or after the campaign no longer needs the segment.
 
+## Events
+
+A custom event is something that a contact did, such as `order.created`, with optional `Data`. An automation's run starts, waits for or ends on an event. No event needs a saved name, but `SaveEventName` gives the fields of a name's data their types, and each event of that name is then stored in those types:
+
+```go
+_, _, err := client.EventsAPI.SaveEventName(ctx, accountID, "order.created", requests.SaveEventNameRequest{
+    Fields: common.EventNameFields{"total": common.EventFieldTypeNumber},
+})
+if err != nil {
+    log.Fatal(err)
+}
+
+receipt, _, err := client.EventsAPI.SendEvent(ctx, accountID, requests.SendEventRequest{
+    Event: "order.created",
+    Email: ahasend.String("ada@example.com"),
+    Data:  map[string]any{"order_id": "A-1042", "total": 129.5},
+})
+if err != nil {
+    log.Fatal(err)
+}
+log.Printf("event %s of contact %s, dispatched: %t", receipt.ID, receipt.ContactID, receipt.Dispatched)
+
+batch, _, err := client.EventsAPI.SendEventBatch(ctx, accountID, requests.SendEventBatchRequest{
+    Data: []requests.SendEventRequest{
+        {
+            Event: "order.created",
+            Email: ahasend.String("ada@example.com"),
+            Data:  map[string]any{"order_id": "A-1043", "total": 49},
+        },
+        {
+            Event:      "order.created",
+            Email:      ahasend.String("grace@example.com"),
+            ExternalID: ahasend.String("crm-2077"),
+            Data:       map[string]any{"order_id": "A-1044", "total": 310},
+        },
+    },
+})
+if err != nil {
+    log.Fatal(err)
+}
+log.Printf("%d stored, %d failed", batch.Stored, batch.Failed)
+for _, result := range batch.Data {
+    if result.Outcome == common.EventOutcomeFailed {
+        log.Printf("event %d failed: %s", result.Position, result.Reason)
+    }
+}
+
+events, _, err := client.EventsAPI.GetEvents(ctx, accountID, requests.GetEventsParams{
+    Email: ahasend.String("ada@example.com"),
+})
+if err != nil {
+    log.Fatal(err)
+}
+for _, event := range events.Data {
+    log.Printf("%s at %s: %v", event.Event, event.OccurredAt.Format(time.RFC3339), event.Data)
+}
+```
+
+- An event names its contact by `ContactID` alone, or by `Email`, `ExternalID` or both. An email or an external ID that the account has names its contact. When the account has neither, the email makes a new contact, with the external ID when the event has one, so an external ID alone must be one that the account has. An email and an external ID that name two different contacts are refused. An event never changes a contact that exists.
+- `OccurredAt` is when the event happened, and the time that the API received it when nil. An event that happened more than 72 hours ago is stored without dispatch: it starts, wakes and ends no run, `Dispatched` is false, and its batch outcome is `common.EventOutcomeStoredNotDispatched`.
+- `SendEvent` refuses an event, such as one with a value that does not fit the type of its field, with 400 and the reason, and stores nothing of it.
+- The SDK sends an `Idempotency-Key` with `SendEvent` and `SendEventBatch`, and keeps it on its own retries, so a retried request stores its events once. Both the 202 and the 400 are stored for the key: an identical retry with the same key gets the same answer, a refusal included. Send a corrected event with a new key: a new call makes one, and when you pass keys with `api.WithIdempotencyKey`, pass a new one. A 409 of type `ErrorTypeIdempotencyConflict` means an earlier request with the same key is still running; retry with the same key after its `RetryAfter`.
+- `SendEventBatch` takes up to 100 events and checks each one alone, as `SendEvent` does, so a refused event does not stop the others. Read `Stored`, `Failed`, and each result's `Outcome` and `Reason`; `Position` is the event's place in `Data`, from 0. An event that failed because of an error in AhaSend can go again in a new request, with a new key; an event refused for its data fails again.
+- `SaveEventName` replaces all the types that the name had, and the types hold for the events that come after it; stored events stay as they are. `GetEventNames` lists the names that the account saved or has events of, each with its types and `LastEventOn`, the day of its last event. `DeleteEventName` returns 409 while the name has a `LastEventOn`. An account has at most 500 event names.
+- `GetEvents` returns stored events, the latest received first. Name a contact with one of `ContactID`, `Email` and `ExternalID`, an event name with `Event`, or both; `FromTime` and `ToTime` bound the received time. Events are kept 180 days. A read that takes more than 15 seconds gets 503, which the SDK retries as any 5xx; a narrower `FromTime` and `ToTime` helps.
+- Scopes: `events:send` to send events, `events:read` to read event names and stored events, `events:write` to save event names, and `events:delete` to delete them. `GetEvents` also needs `contacts:read`; sending events does not.
+
+## Automations
+
+An automation runs a series of steps for one contact at a time: it sends email, waits, checks conditions, waits for events, and writes the contact and its lists. A custom event, a change of a list membership, a segment's entry or exit, or a new contact starts a run. A `common.AutomationTypeMarketing` automation sends campaign templates to contacts who may get marketing email, and a `common.AutomationTypeTransactional` one sends transactional templates. Two operations try a definition without saving it. `PreviewAutomation` counts, for each trigger, the account's stored events of a window that the trigger matches and the runs that they would have started. `SimulateAutomation` runs the definition for one contact without acting, from a stored event of the contact or from a trigger position and data. `CreateAutomation` saves a definition as a draft, and `PublishAutomation` publishes the draft:
+
+```go
+definition := common.AutomationDefinition{
+    SchemaVersion: common.AutomationSchemaVersion,
+    Triggers: []common.AutomationTrigger{
+        {Event: &common.AutomationEventTrigger{Event: "order.created"}},
+    },
+    // One run per order: another order.created event for the same order starts none.
+    Entry: &common.AutomationEntry{
+        Mode: common.AutomationEntryOnce,
+        Key:  "trigger.data.order_id",
+    },
+    Start: "receipt",
+    Steps: []common.AutomationStep{
+        {SendEmail: &common.AutomationSendEmailStep{
+            ID: "receipt",
+            Config: &common.AutomationSendEmailConfig{
+                TemplateID: templateID.String(), // a transactional template
+                DomainID:   domainID.String(),
+                From:       "orders",
+                FromName:   "Shop",
+            },
+        }},
+    },
+}
+
+automation, _, err := client.AutomationsAPI.CreateAutomation(ctx, accountID, requests.CreateAutomationRequest{
+    Name:       "Order receipt",
+    Type:       common.AutomationTypeTransactional,
+    Definition: &definition,
+})
+if err != nil {
+    log.Fatal(err)
+}
+// A draft can be unfinished, and a publish refuses it while it has problems.
+if len(automation.Problems) > 0 {
+    for _, problem := range automation.Problems {
+        log.Printf("%s: %s", problem.Path, problem.Message)
+    }
+    return
+}
+
+// Publish only the revision that was read. A transactional automation is published at once.
+_, _, err = client.AutomationsAPI.PublishAutomation(ctx, accountID, automation.ID,
+    api.WithIfMatchRevision(automation.Revision))
+var apiErr *api.APIError
+if errors.As(err, &apiErr) && apiErr.Type == api.ErrorTypePreconditionFailed {
+    log.Fatal("an update was saved after the automation was read; read it again")
+}
+if err != nil {
+    log.Fatal(err)
+}
+
+// A publish leaves no draft, so test the published version. Sandbox emails are not delivered.
+run, _, err := client.AutomationsAPI.TestAutomation(ctx, accountID, automation.ID, requests.TestAutomationRequest{
+    Version: common.AutomationVersionPublished,
+    Email:   ahasend.String("ada@example.com"),
+    Data:    map[string]any{"order_id": "A-1042"},
+    Sandbox: ahasend.Bool(true),
+})
+if err != nil {
+    log.Fatal(err)
+}
+
+detail, _, err := client.AutomationsAPI.GetAutomationRun(ctx, accountID, automation.ID, run.ID)
+if err != nil {
+    log.Fatal(err)
+}
+log.Printf("run %s is %s", detail.ID, detail.Status)
+for _, visit := range detail.Visits {
+    log.Printf("step %s: %s", visit.StepID, visit.Outcome)
+}
+```
+
+- `CreateAutomation` makes an automation in the state `draft`, with a first draft when the request has a `Definition`. `UpdateAutomation` changes the fields that the request names: a `Definition` replaces the draft, or makes one when the automation has none. `PublishAutomation` makes the draft the published version: new runs start on it, and the version that it replaces is retired, with its live runs finishing on it. The automation then has no draft until an update writes one.
+- `Revision` is 1 for a new automation, and only an update raises it, by one; a publish and a change of state leave it as it is. Pass the `Revision` that you read to `UpdateAutomation` and `PublishAutomation` with `api.WithIfMatchRevision`: when an update was saved after the read, the API answers 412 (`api.ErrorTypePreconditionFailed`) and changes nothing. Without the option, the API checks no revision.
+- A marketing automation with an email step answers the publish with 202, not 200: its draft is `validating` while the content checks of its emails run, and a published version stays in use until they pass. When an email does not pass, the draft is a draft again, and its `CheckNote` says which step it is and what to do. The `*http.Response` of `PublishAutomation` gives the status.
+- A definition with a fault of structure, such as an unknown step type, a step ID used twice, a `Next` that names no step, or a loop, gets 400, and the message names each fault by its path, such as `steps[2].next.timeout`. Every other problem is saved with the draft. `Problems` names the first problems that the checks find, each with its `Path` and `Message`, and `ProblemsTotal` counts them all. `CreateAutomation`, `UpdateAutomation` and `GetAutomation` give them; the other answers have nil `Problems`. A publish refuses a draft with any problem with 400, and a test and a simulation refuse it too.
+- An automation's `State` is `draft` until its first publish takes effect. A transactional automation, and a marketing one with no email step, is `active` when the publish answers 200. A marketing automation with an email step answers 202 and stays `draft` until the content checks of its emails pass. `PauseAutomation` makes an active or stopped automation `paused`: no run starts, and each live run holds in its step until a resume. `StopAutomation` makes an active or paused automation `stopped`: no run starts, and the live runs go on to their end. `ResumeAutomation` makes a paused or stopped automation `active` from then on. An event while the automation is paused or stopped starts no run, also after the resume.
+- A run's `Status` is `active`, `paused` (held by a pause), `completed`, `exited`, `failed` or `cancelled`; the `common.AutomationRunStatus*` constants describe each. `GetAutomationRuns` and `GetContactAutomationRuns` list runs, the newest first, test runs included, and a run is kept 30 days after it ends. `GetAutomationRun` adds the run's step visits. `CancelAutomationRun` ends one live run, and `CancelAutomationRuns` answers 202 and ends every live run shortly after; neither changes the automation's state. `GetAutomationStatistics` counts each step's runs that are not test runs. Any count, `Exits` and `Messages` is nil when it is not read within 15 seconds, and `Messages` is also nil for a step that is not `send_email`, so check each for nil.
+- `TestAutomation` starts a test run of the draft or the published version for one contact, also when the automation is not active. A test run acts for real on its contact; `Sandbox` makes its emails sandbox messages, which are not delivered. A test of the draft runs on a copy of it, and the trigger's filter does not apply to a test run. A test run has a clock of its own that only `SkipAutomationRunWait` moves, so no delay or time-out of a test run ends by itself, and `SendAutomationRunEvent` gives a test run at a `wait_for_event` step its event. Both name the step that the run waits in, so a repeat after the run moved on changes nothing, and both return 409 when the run is not a test run at that step.
+- The IDs that a definition names (`ListID`, `SegmentID`, `TemplateID` and `DomainID`) are strings, not `uuid.UUID`, so that a stored draft decodes also when it holds an ID that is not valid, which `Problems` names. Set them with the ID's `String()`.
+- `AutomationTrigger`, `AutomationExitRule` and `AutomationStep` hold one variant each: set exactly one field. A variant with an empty `Type` is written with its type. A trigger, exit rule or step whose type this SDK version does not know decodes into `Unknown` as the API sent it, and is written back as it is, so a definition that you read and update keeps it.
+- Scopes: `automations:read` to list and read automations, their versions, statistics and runs, and to preview and simulate a definition; `automations:write` to create, update, publish, pause, resume, stop and test automations, to cancel runs and to move test runs on; `automations:delete` to delete automations. `GetAutomationRuns`, `GetAutomationRun`, `GetContactAutomationRuns`, `TestAutomation`, `PreviewAutomation` and `SimulateAutomation` also need `contacts:read`.
+- `CreateAutomation` returns 409 when the account already has 100 automations. A write of an automation returns 409 when the automation could not be written now (`The automation is being changed. Try again in a moment.`), which changes nothing; call again. `DeleteAutomation` returns 409 while the automation has live runs, test runs included; `PublishAutomation` when the automation has no draft; `PauseAutomation`, `ResumeAutomation` and `StopAutomation` for an automation in another state; `CancelAutomationRun` when the run has ended; and `TestAutomation` when the version to test is missing or the run could not start for the contact. The refusals of `CreateAutomation` and `TestAutomation` are not stored for the idempotency key, so a retry with the same key runs again. A 409 of type `ErrorTypeIdempotencyConflict` means an earlier request with the same key is still running; retry with the same key after its `RetryAfter`.
+- A domain, template, campaign template, campaign, list, segment or contact field that an automation uses cannot be deleted: the delete returns 409, and the message names the automations.
+
 ## API keys
 
 Every request needs an API key. Get one from the [AhaSend dashboard](https://dashboard.ahasend.com). There are three ways to give it to the SDK.
@@ -389,6 +546,55 @@ An API key can carry `IPAllowList`, the source IPs that can authenticate with th
 - `BatchUpsertContacts` returns 200 even when some items fail. Check `Failed` and each `Data[i].Outcome`.
 - `Language` is the contact's language. Set it to a language code such as `de` or `de-AT`, or to a language name such as `German` or `Deutsch`; the API stores the base code, `de`. The pages that a recipient opens from an email, such as the unsubscribe page, use it. A segment can filter on it with `common.SegmentFieldLanguage`.
 - Find a contact by ID or by email. For an email that contains `/`, use the ID.
+- `ExternalID` is your own ID for the contact, such as its ID in your CRM: at most 255 characters, and unique in the account. Events and automation test runs can name a contact by it. `CreateContact` and `UpdateContact` return 409 when another contact has the ID; in `BatchUpsertContacts`, inputs that share an ID fail, and so does an input whose ID another contact has. In an update, nil leaves it as it is, and a pointer to `""` removes it. To find a contact by it, filter `GetContacts`:
+
+  ```go
+  _, _, err := client.ContactsAPI.CreateContact(ctx, accountID, requests.CreateContactRequest{
+      Email:      "ada@example.com",
+      ExternalID: ahasend.String("crm-1042"),
+  })
+  if err != nil {
+      log.Fatal(err)
+  }
+
+  found, _, err := client.ContactsAPI.GetContacts(ctx, accountID, requests.GetContactsParams{
+      ExternalID: ahasend.String("crm-1042"),
+  })
+  if err != nil {
+      log.Fatal(err)
+  }
+  for _, contact := range found.Data {
+      log.Printf("%s: %s", contact.ID, contact.Email)
+  }
+  ```
+
+## Contact fields
+
+A contact field is a key of a contact's `Attributes`, with a label and a type: `common.ContactFieldTypeString`, `ContactFieldTypeNumber`, `ContactFieldTypeBoolean`, `ContactFieldTypeDate` or `ContactFieldTypeTimestamp`. Contact writes take only the keys of the account's fields, each with a value of its field's type, and segment and automation conditions compare a field by its type. Create a field, and contacts can then hold values under its key:
+
+```go
+field, _, err := client.ContactFieldsAPI.CreateContactField(ctx, accountID, requests.CreateContactFieldRequest{
+    Key:   "plan_tier",
+    Label: ahasend.String("Plan tier"),
+    Type:  common.ContactFieldTypeString,
+})
+if err != nil {
+    log.Fatal(err)
+}
+
+_, _, err = client.ContactsAPI.UpdateContact(ctx, accountID, "ada@example.com", requests.UpdateContactRequest{
+    Attributes: map[string]any{field.Key: "pro"},
+})
+if err != nil {
+    log.Fatal(err)
+}
+```
+
+- A field's key and type never change: `UpdateContactField` changes the label only. To change the type, delete the field and create it again. On create, a nil or empty `Label` makes the key the label.
+- `DeleteContactField` removes the field at once, and its values leave every contact in the background. Until that is done, its key cannot be used for a new field. Emails and templates that print the field print it empty.
+- An account has at most 100 contact fields, so `GetContactFields` returns them all, with no pages.
+- `CreateContactField` returns 409 when the key or the label clashes with another field's key or label, while a field with the key is still being removed, or when the account has 100 fields. That refusal is not stored for the idempotency key, so a retry with the same key runs again. A 409 of type `ErrorTypeIdempotencyConflict` means an earlier request with the same key is still running; retry with the same key after its `RetryAfter`. `UpdateContactField` returns 409 when the label clashes with another field's label or key, and `DeleteContactField` when a live segment or an automation uses the field; the message names them.
+- Scopes: `contact-fields:read` to list and read fields, `contact-fields:write` to create fields and change their labels, and `contact-fields:delete` to delete them.
 
 ## Lists
 
@@ -459,8 +665,11 @@ An API key can carry `IPAllowList`, the source IPs that can authenticate with th
 | `CampaignTemplatesAPI` | Manage the designs that campaigns copy | `ListCampaignTemplates`, `GetCampaignTemplate`, `CreateCampaignTemplate`, `UpdateCampaignTemplate`, `DeleteCampaignTemplate` |
 | `CampaignsAPI` | Create, test and send marketing campaigns, and read their results | `ListCampaigns`, `CreateCampaign`, `UpdateCampaign`, `TestCampaign`, `SendCampaign`, `UnscheduleCampaign`, `GetCampaignStats`, `ListCampaignRecipients` |
 | `ContactsAPI` | Manage contacts | `GetContacts`, `GetContact`, `CreateContact`, `UpdateContact`, `DeleteContact`, `BatchUpsertContacts` |
+| `ContactFieldsAPI` | Manage the fields that contacts hold values under | `GetContactFields`, `CreateContactField`, `GetContactField`, `UpdateContactField`, `DeleteContactField` |
 | `ListsAPI` | Manage lists and their members | `GetLists`, `CreateList`, `GetList`, `UpdateList`, `DeleteList`, `GetListContacts`, `BatchAddListContacts`, `UpsertListContact`, `DeleteListContact`, `GetContactLists` |
 | `SegmentsAPI` | Manage segments and read their members | `GetSegments`, `CreateSegment`, `PreviewSegment`, `GetSegment`, `UpdateSegment`, `DeleteSegment`, `GetSegmentContacts`, `GetContactSegments` |
+| `EventsAPI` | Send and read custom events of contacts, and give event names the types of their fields | `SendEvent`, `SendEventBatch`, `GetEvents`, `GetEventNames`, `SaveEventName`, `DeleteEventName` |
+| `AutomationsAPI` | Build, publish, control and test automations, and read their runs and statistics | `GetAutomations`, `CreateAutomation`, `UpdateAutomation`, `PublishAutomation`, `PauseAutomation`, `ResumeAutomation`, `StopAutomation`, `TestAutomation`, `GetAutomationRuns`, `GetAutomationStatistics` |
 | `DomainsAPI` | Add and check sending domains | `CreateDomain`, `CheckDomainDNS`, `GetDomain`, `GetDomainsWithParams` |
 | `WebhooksAPI` | Manage webhooks | `CreateWebhook`, `UpdateWebhook`, `GetWebhooks` |
 | `StatisticsAPI` | Read sending statistics | `GetEmailStatistics`, `GetDeliverabilityStatistics`, `GetBounceStatistics` |

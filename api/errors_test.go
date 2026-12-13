@@ -60,6 +60,7 @@ func TestAPIError_IsRetryable(t *testing.T) {
 		{"Conflict", ErrorTypeConflict, false},
 		{"IdempotencyConflict", ErrorTypeIdempotencyConflict, true},
 		{"Idempotency", ErrorTypeIdempotency, false},
+		{"PreconditionFailed", ErrorTypePreconditionFailed, false},
 		{"Unknown", ErrorTypeUnknown, false},
 	}
 
@@ -158,7 +159,7 @@ func TestDetermineErrorType(t *testing.T) {
 		{http.StatusNotFound, ErrorTypeNotFound},
 		{http.StatusConflict, ErrorTypeConflict},
 		{http.StatusUnprocessableEntity, ErrorTypeIdempotency},
-		{http.StatusPreconditionFailed, ErrorTypeIdempotency},
+		{http.StatusPreconditionFailed, ErrorTypePreconditionFailed},
 		{http.StatusTooManyRequests, ErrorTypeRateLimit},
 		{http.StatusInternalServerError, ErrorTypeServer},
 		{http.StatusBadGateway, ErrorTypeServer},

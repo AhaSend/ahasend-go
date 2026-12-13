@@ -96,9 +96,12 @@ type WebhookUnsubscribe struct {
 	Method UnsubscribeMethod `json:"method"`
 }
 
-// ComplaintReporter is the feedback loop that sent a spam complaint report.
+// ComplaintReporter is the mailbox provider that reported a spam complaint.
+// A report from the Validity Universal Feedback Loop, which sends the reports
+// of many mailbox providers, carries the name of its mailbox provider, or
+// ComplaintReporterValidity when it names none.
 //
-// The set is open. AhaSend can add feedback loops at any time, so the
+// The set is open. AhaSend can add mailbox providers at any time, so the
 // constants below describe the known values rather than everything that may
 // arrive. The underlying type is string so that an unfamiliar value decodes
 // without error: keep a default branch for the rest, and never reject a
@@ -109,6 +112,10 @@ const (
 	ComplaintReporterYahoo     ComplaintReporter = "yahoo"
 	ComplaintReporterMicrosoft ComplaintReporter = "microsoft"
 	ComplaintReporterComcast   ComplaintReporter = "comcast"
+	ComplaintReporterTelenet   ComplaintReporter = "telenet"
+	// ComplaintReporterValidity is a report of the Validity Universal
+	// Feedback Loop that names no mailbox provider.
+	ComplaintReporterValidity ComplaintReporter = "validity"
 )
 
 // WebhookComplaint is a spam complaint report from a mailbox provider's
@@ -117,8 +124,8 @@ type WebhookComplaint struct {
 	// FeedbackType is the feedback type of the report (the ARF Feedback-Type),
 	// in lower case: "abuse" or "fraud".
 	FeedbackType string `json:"feedback_type"`
-	// Reporter is the feedback loop that sent the report. The set of values is
-	// open — see ComplaintReporter.
+	// Reporter is the mailbox provider that reported the complaint. The set of
+	// values is open — see ComplaintReporter.
 	Reporter ComplaintReporter `json:"reporter"`
 }
 
@@ -373,9 +380,11 @@ type Contact struct {
 	// UpdatedAt is when the contact was last updated.
 	UpdatedAt time.Time `json:"updated_at"`
 	// Email is the contact's normalized email address.
-	Email     string `json:"email"`
-	FirstName string `json:"first_name"`
-	LastName  string `json:"last_name"`
+	Email string `json:"email"`
+	// ExternalID is your own ID for the contact, or nil when it has none.
+	ExternalID *string `json:"external_id"`
+	FirstName  string  `json:"first_name"`
+	LastName   string  `json:"last_name"`
 	// Language is the contact's language as a base language code, such as
 	// "de", or nil when the contact has no language.
 	Language *string `json:"language"`
@@ -388,9 +397,9 @@ type Contact struct {
 	UnsubscribedAt *time.Time `json:"unsubscribed_at"`
 	// Attributes holds the contact's custom fields. A value can be any JSON
 	// value: null, a boolean, a number, a string, an array, or a nested
-	// object, decoded as encoding/json decodes into any. New writes accept only
-	// the values the dashboard defines, but older values can have any of these
-	// shapes, so do not assume the type of a field.
+	// object, decoded as encoding/json decodes into any. Writes accept only
+	// canonical values of the account's contact fields, but older values can
+	// have any of these shapes, so do not assume the type of a field.
 	Attributes map[string]any `json:"attributes"`
 	// ValidationStatus is "unvalidated", "valid", "invalid", "risky", or
 	// "unknown".
@@ -467,6 +476,7 @@ type ContactChangedField string
 
 const (
 	ChangedFieldEmail        ContactChangedField = "email"
+	ChangedFieldExternalID   ContactChangedField = "external_id"
 	ChangedFieldFirstName    ContactChangedField = "first_name"
 	ChangedFieldLastName     ContactChangedField = "last_name"
 	ChangedFieldLanguage     ContactChangedField = "language"

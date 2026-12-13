@@ -16,6 +16,57 @@ this project adheres to [Semantic Versioning](https://semver.org/).
 - `common.SegmentFieldLanguage`, a segment condition on the contact's language.
 - `webhooks.Contact` gains `Language`, and `webhooks.ChangedFieldLanguage` names a change of the
   language in `contact.updated`.
+- `ContactFieldsAPI` manages the account's contact fields, the keys that contacts hold values under
+  in `Attributes`: `GetContactFields`, `CreateContactField`, `GetContactField`,
+  `UpdateContactField` and `DeleteContactField`, with `requests.CreateContactFieldRequest`,
+  `requests.UpdateContactFieldRequest`, `responses.ContactField` and
+  `responses.ContactFieldsResponse`. The constants `common.ContactFieldType*` name the field types.
+  A field's key and type never change. The operations need `contact-fields:read`,
+  `contact-fields:write` or `contact-fields:delete`. See "Contact fields" in the README.
+- `EventsAPI` sends and reads custom events of contacts: `SendEvent`, `SendEventBatch`,
+  `GetEvents`, `GetEventNames`, `GetEventName`, `SaveEventName` and `DeleteEventName`.
+  `common.EventNameFields` gives the fields of an event name's data their types
+  (`common.EventFieldType*`), and a nil map saves the name without types. A batch answers for each
+  event, with an outcome from `common.EventOutcome*`. A stored event's `Source` is
+  `common.EventSourceAPI` or `common.EventSourceSystem`. `SendEvent` and `SendEventBatch` store
+  their 400 for the idempotency key too, so a corrected event needs a new key. The operations need
+  `events:send`, `events:read`, `events:write` or `events:delete`, and `GetEvents` also needs
+  `contacts:read`. See "Events" in the README.
+- `AutomationsAPI` manages automations, their versions and their runs: `GetAutomations`,
+  `CreateAutomation`, `PreviewAutomation`, `SimulateAutomation`, `GetAutomation`,
+  `UpdateAutomation`, `DeleteAutomation`, `PublishAutomation`, `PauseAutomation`,
+  `ResumeAutomation`, `StopAutomation`, `CancelAutomationRuns`, `GetAutomationVersions`,
+  `GetAutomationStatistics`, `TestAutomation`, `GetAutomationRuns`, `GetAutomationRun`,
+  `CancelAutomationRun`, `SkipAutomationRunWait`, `SendAutomationRunEvent` and
+  `GetContactAutomationRuns`. The operations need `automations:read`, `automations:write` or
+  `automations:delete`, and the run reads, `TestAutomation`, `PreviewAutomation` and
+  `SimulateAutomation` also need `contacts:read`. See "Automations" in the README.
+- Automation definitions are typed: `common.AutomationDefinition` holds triggers, an entry rule,
+  exit rules and steps. `AutomationTrigger`, `AutomationExitRule` and `AutomationStep` hold one
+  variant each, and a trigger, exit rule or step whose type this release predates decodes into
+  `Unknown` and is written back as it is. `AutomationConditionRule` holds a condition or a nested
+  group, and `AutomationValue` a string, number, boolean, campaign count or run-data path. A
+  wrapper or value with none or more than one field set fails to marshal. A stored draft decodes
+  also when it is unfinished or holds an ID that is not valid, so the IDs that a definition names
+  are strings. The one exception is a value with a number that a `float64` cannot hold, which only
+  hand-written JSON can store: it does not decode. The `common.Automation*` constants name the
+  types, states, version and run statuses, outcomes, trigger types, the `On` changes of triggers
+  and exit rules, entry modes, step types, step exits and match modes;
+  `common.AutomationFieldSegment` is the segment condition field, and
+  `common.AutomationSchemaVersion` the version of the definition format.
+- `api.WithIfMatchRevision` sends the `Revision` that `UpdateAutomation` and `PublishAutomation`
+  check. When the automation's revision is another, the API refuses the request with 412, which
+  has the new type `api.ErrorTypePreconditionFailed`, and changes nothing.
+- `ahasend.Float64` returns a pointer to a `float64`, for `AutomationValue.Number` and
+  `AutomationCampaignCount.Count`.
+- `requests.CreateContactRequest`, `requests.UpdateContactRequest`,
+  `requests.BatchUpsertContactInput`, `responses.Contact` and `webhooks.Contact` gain `ExternalID`,
+  your own ID for the contact, unique in the account, and `requests.GetContactsParams.ExternalID`
+  finds a contact by it. In an update, nil leaves it as it is and a pointer to `""` removes it.
+  Code that builds these types with an unkeyed struct literal must name the fields.
+- `webhooks.ChangedFieldExternalID` names a change of the external ID in `contact.updated`.
+- `webhooks.ComplaintReporterTelenet` and `webhooks.ComplaintReporterValidity` name two more
+  complaint reporters.
 
 ### Changed
 
@@ -23,6 +74,21 @@ this project adheres to [Semantic Versioning](https://semver.org/).
   that contact's fields, and that the subject of a test starts with `[TEST] `.
 - The documentation of `responses.Campaign.UpdatedAt` says that it changes with the campaign's
   design and audience too.
+- A 412 answer has the type `api.ErrorTypePreconditionFailed`, not `ErrorTypeIdempotency`.
+- `DeleteDomain`, `DeleteTemplate`, `DeleteCampaignTemplate`, `DeleteCampaign`, `DeleteList` and
+  `DeleteSegment` document the 409 while automations use the resource; its message names them.
+- `DeleteContact` documents that the contact's automation runs go with it, and that a background
+  job then removes the contact's stored events.
+- `CreateContact` and `UpdateContact` document the 409 for an `ExternalID` that another contact
+  has, and `BatchUpsertContacts` the inputs that fail for an `ExternalID`: inputs that share one,
+  and an input whose `ExternalID` another contact has. The documentation of `CreateContact`,
+  `UpdateContact` and `requests.CreateContactRequest` says that attribute keys are the account's
+  contact fields, which `ContactFieldsAPI` manages.
+- The documentation of `responses.Contact.Attributes` and `webhooks.Contact.Attributes` says that
+  writes accept only canonical values of the account's contact fields.
+- `WebhookComplaint.Reporter` names the mailbox provider that reported the complaint, and
+  `validity` when a Validity Universal Feedback Loop report names none.
+- The bundled `openapi/openapi.yaml` and `openapi/webhooks.yaml` follow the current API.
 
 ## [0.8.0] — 2026-11-11
 

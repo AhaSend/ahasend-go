@@ -112,3 +112,37 @@ func TestContactRequestsSendLanguageOnlyWhenSet(t *testing.T) {
 		})
 	}
 }
+
+func TestContactRequestsSendExternalIDOnlyWhenSet(t *testing.T) {
+	externalID := "crm-1042"
+	cleared := ""
+
+	tests := []struct {
+		name    string
+		request any
+		want    string
+		absent  bool
+	}{
+		{name: "create with an external ID", request: CreateContactRequest{Email: "person@example.com", ExternalID: &externalID}, want: `"external_id":"crm-1042"`},
+		{name: "create with an empty external ID", request: CreateContactRequest{Email: "person@example.com", ExternalID: &cleared}, want: `"external_id":""`},
+		{name: "create without an external ID", request: CreateContactRequest{Email: "person@example.com"}, absent: true},
+		{name: "update that sets the external ID", request: UpdateContactRequest{ExternalID: &externalID}, want: `"external_id":"crm-1042"`},
+		{name: "update that removes the external ID", request: UpdateContactRequest{ExternalID: &cleared}, want: `"external_id":""`},
+		{name: "update that leaves the external ID", request: UpdateContactRequest{}, absent: true},
+		{name: "batch with an external ID", request: BatchUpsertContactInput{Email: "person@example.com", ExternalID: &externalID}, want: `"external_id":"crm-1042"`},
+		{name: "batch that removes the external ID", request: BatchUpsertContactInput{Email: "person@example.com", ExternalID: &cleared}, want: `"external_id":""`},
+		{name: "batch that leaves the external ID", request: BatchUpsertContactInput{Email: "person@example.com"}, absent: true},
+	}
+
+	for _, tt := range tests {
+		t.Run(tt.name, func(t *testing.T) {
+			encoded, err := json.Marshal(tt.request)
+			require.NoError(t, err)
+			if tt.absent {
+				assert.NotContains(t, string(encoded), `"external_id"`)
+				return
+			}
+			assert.Contains(t, string(encoded), tt.want)
+		})
+	}
+}

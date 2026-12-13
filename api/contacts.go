@@ -27,6 +27,7 @@ Query Parameters:
 - `after`: Cursor for the next page
 - `before`: Cursor for the previous page
 - `email`: Normalized exact email filter
+- `external_id`: Exact external ID filter
 - `status`: Contact status filter
 - `subscribed`: Global subscription-state filter
 - `from_time`: Include contacts created at or after this RFC3339 time
@@ -60,6 +61,9 @@ func (a *ContactsAPIService) GetContacts(
 	}
 	if params.Email != nil {
 		queryParams.Set("email", *params.Email)
+	}
+	if params.ExternalID != nil {
+		queryParams.Set("external_id", *params.ExternalID)
 	}
 	if params.Status != nil {
 		queryParams.Set("status", *params.Status)
@@ -126,6 +130,10 @@ CreateContact Create Contact
 
 # Creates one account-global contact with no list membership
 
+Attribute keys are the account's contact fields, which the dashboard and
+ContactFieldsAPI manage. Returns 409 when the normalized email already exists
+on the account, or when another contact has the ExternalID.
+
 	@param ctx context.Context - for authentication, logging, cancellation, deadlines, tracing, etc. Passed from http.Request or context.Background().
 	@param accountId Account ID
 	@param request CreateContactRequest - the contact to create
@@ -157,6 +165,11 @@ func (a *ContactsAPIService) CreateContact(
 UpdateContact Update Contact
 
 # Partially updates one account-scoped contact by UUID or email
+
+A nil attribute value deletes that key; the other attribute values must be
+canonical values of the account's contact fields, which the dashboard and
+ContactFieldsAPI manage. Returns 409 when the replacement email or the
+ExternalID belongs to another contact.
 
 	@param ctx context.Context - for authentication, logging, cancellation, deadlines, tracing, etc. Passed from http.Request or context.Background().
 	@param accountId Account ID
@@ -195,6 +208,11 @@ DeleteContact Delete Contact
 
 # Permanently deletes one account-scoped contact by UUID or email
 
+The contact's automation runs, unsubscribe record, list memberships,
+campaign-recipient records, opens and clicks go with it, and a background
+job then removes the contact's stored events. Complaint, permanent and
+protected suppressions stay as they are.
+
 	@param ctx context.Context - for authentication, logging, cancellation, deadlines, tracing, etc. Passed from http.Request or context.Background().
 	@param accountId Account ID
 	@param idOrEmail Contact UUID or raw email address
@@ -228,6 +246,10 @@ func (a *ContactsAPIService) DeleteContact(
 BatchUpsertContacts Batch Upsert Contacts
 
 # Synchronously creates or updates up to 1,000 account-global contacts
+
+Inputs that share a normalized email all fail, and so do inputs that share an
+ExternalID; an input whose ExternalID another contact has fails too. A failed
+input does not block the others.
 
 	@param ctx context.Context - for authentication, logging, cancellation, deadlines, tracing, etc. Passed from http.Request or context.Background().
 	@param accountId Account ID
