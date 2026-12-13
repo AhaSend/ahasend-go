@@ -6,6 +6,8 @@ this project adheres to [Semantic Versioning](https://semver.org/).
 
 ## [Unreleased]
 
+## [0.9.0] — 2026-12-13
+
 ### Added
 
 - `responses.Contact`, `requests.CreateContactRequest`, `requests.UpdateContactRequest` and
