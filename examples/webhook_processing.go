@@ -349,14 +349,15 @@ func handleMessageComplained(event *webhooks.MessageComplainedEvent) error {
 }
 
 // logComplaint logs a spam complaint report. The set of reporters is open,
-// so keep a fallback for feedback loops this SDK predates.
+// so keep a fallback for mailbox providers this SDK predates.
 func logComplaint(complaint *webhooks.WebhookComplaint) {
 	if complaint == nil {
 		return
 	}
 	log.Printf("  Feedback type: %s", complaint.FeedbackType)
 	switch complaint.Reporter {
-	case webhooks.ComplaintReporterYahoo, webhooks.ComplaintReporterMicrosoft, webhooks.ComplaintReporterComcast:
+	case webhooks.ComplaintReporterYahoo, webhooks.ComplaintReporterMicrosoft, webhooks.ComplaintReporterComcast,
+		webhooks.ComplaintReporterTelenet, webhooks.ComplaintReporterValidity:
 		log.Printf("  Reporter: %s", complaint.Reporter)
 	default:
 		log.Printf("  Reporter (not known to this SDK version): %s", complaint.Reporter)

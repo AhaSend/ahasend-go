@@ -201,9 +201,9 @@ DeleteCampaign Delete Campaign
 
 # Deletes a draft campaign with its design and its audience choices
 
-A campaign that is not a draft cannot be deleted, nor one that a segment
-refers to in a campaign condition; both return 409, and the second names the
-segments. A second delete returns 404.
+A campaign that is not a draft cannot be deleted, nor one that a live segment
+or an automation refers to; both return 409, and the second names the
+segments or the automations. A second delete returns 404.
 
 	@param ctx context.Context - for authentication, logging, cancellation, deadlines, tracing, etc. Passed from http.Request or context.Background().
 	@param accountId Account ID

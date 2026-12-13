@@ -888,6 +888,7 @@ webhooks:
                   created_at: "2026-09-21T10:15:00Z"
                   updated_at: "2026-10-21T10:15:00Z"
                   email: "someone@example.com"
+                  external_id: "user_1042"
                   first_name: "Ada"
                   last_name: "Lovelace"
                   language: "en"
@@ -915,7 +916,7 @@ webhooks:
       description: |
         &nbsp;
 
-        Triggered when a field of a contact changes: `email`, `first_name`, `last_name`, `language`, `status`, `status_reason`, or `attributes`.
+        Triggered when a field of a contact changes: `email`, `external_id`, `first_name`, `last_name`, `language`, `status`, `status_reason`, or `attributes`.
 
         `data.contact` is the contact as it was right after the change. `data.changed_fields` lists the fields whose values changed; a change to any key of `attributes` lists `attributes`. In rare cases, when two batch requests write the same new contact at the same time, `changed_fields` lists every field that the later request set.
 
@@ -947,6 +948,7 @@ webhooks:
                   created_at: "2026-09-21T10:15:00Z"
                   updated_at: "2026-10-21T10:15:00Z"
                   email: "someone@example.com"
+                  external_id: "user_1042"
                   first_name: "Ada"
                   last_name: "Lovelace"
                   language: "en"
@@ -1002,6 +1004,7 @@ webhooks:
                   created_at: "2026-09-21T10:15:00Z"
                   updated_at: "2026-10-21T10:15:00Z"
                   email: "someone@example.com"
+                  external_id: "user_1042"
                   first_name: "Ada"
                   last_name: "Lovelace"
                   language: "en"
@@ -1057,6 +1060,7 @@ webhooks:
                   created_at: "2026-09-21T10:15:00Z"
                   updated_at: "2026-10-21T10:15:00Z"
                   email: "someone@example.com"
+                  external_id: "user_1042"
                   first_name: "Ada"
                   last_name: "Lovelace"
                   language: "en"
@@ -1125,6 +1129,7 @@ webhooks:
                   created_at: "2026-09-21T10:15:00Z"
                   updated_at: "2026-10-21T10:15:00Z"
                   email: "someone@example.com"
+                  external_id: "user_1042"
                   first_name: "Ada"
                   last_name: "Lovelace"
                   language: "en"
@@ -1193,6 +1198,7 @@ webhooks:
                   created_at: "2026-09-21T10:15:00Z"
                   updated_at: "2026-10-21T10:15:00Z"
                   email: "someone@example.com"
+                  external_id: "user_1042"
                   first_name: "Ada"
                   last_name: "Lovelace"
                   language: "en"
@@ -1268,6 +1274,7 @@ webhooks:
                   created_at: "2026-09-21T10:15:00Z"
                   updated_at: "2026-10-21T10:15:00Z"
                   email: "someone@example.com"
+                  external_id: "user_1042"
                   first_name: "Ada"
                   last_name: "Lovelace"
                   language: "en"
@@ -1340,6 +1347,7 @@ webhooks:
                   created_at: "2026-09-21T10:15:00Z"
                   updated_at: "2026-10-21T10:15:00Z"
                   email: "someone@example.com"
+                  external_id: "user_1042"
                   first_name: "Ada"
                   last_name: "Lovelace"
                   language: "en"
@@ -2087,8 +2095,11 @@ components:
         reporter:
           type: string
           description: |
-            The feedback loop that sent the report. Known values: `yahoo`,
-            `microsoft`, and `comcast`.
+            The mailbox provider that reported the complaint, such as `yahoo`,
+            `microsoft`, `comcast` or `telenet`. A report from the Validity
+            Universal Feedback Loop, which sends the reports of many mailbox
+            providers, carries the name of its mailbox provider, or `validity`
+            when it names none.
 
             This is **not** a closed set: AhaSend can add feedback loops at any
             time. Keep a fallback branch for an unfamiliar value, and never
@@ -2097,6 +2108,8 @@ components:
             - yahoo
             - microsoft
             - comcast
+            - telenet
+            - validity
 
     WebhookOrigin:
       type: string
@@ -2299,11 +2312,13 @@ components:
                 `unsubscribed` or `unsubscribed_at`: the unsubscribe from all
                 lists sends `contact.unsubscribed` and `contact.subscribed`.
 
-                Known values: `email`, `first_name`, `last_name`, `language`,
-                `status`, `status_reason`, and `attributes`. This is **not** a
-                closed set: a new contact field can appear here.
+                Known values: `email`, `external_id`, `first_name`,
+                `last_name`, `language`, `status`, `status_reason`, and
+                `attributes`. This is **not** a closed set: a new contact
+                field can appear here.
               x-known-values:
                 - email
+                - external_id
                 - first_name
                 - last_name
                 - language
@@ -2386,13 +2401,14 @@ components:
       description: |
         Public contact projection. Attribute values can be null, booleans,
         numbers, strings, arrays, or nested objects, even though writes accept
-        only canonical dashboard-defined values.
+        only canonical values of the account's contact fields.
       required:
         - object
         - id
         - created_at
         - updated_at
         - email
+        - external_id
         - first_name
         - last_name
         - language
@@ -2424,6 +2440,10 @@ components:
           type: string
           format: email
           description: Normalized contact email address
+        external_id:
+          type: [string, 'null']
+          maxLength: 255
+          description: Your own ID for the contact, unique in the account; null when it has none
         first_name:
           type: string
         last_name:

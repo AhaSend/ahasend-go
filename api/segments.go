@@ -212,8 +212,9 @@ DeleteSegment Delete Segment
 
 Returns 409 while a campaign still needs the segment, as an included or an
 excluded segment: campaigns in draft, validating, scheduled, sending, paused
-or waiting_for_review block the delete. It also returns 409 while the
-segment is being changed. A second delete returns 404.
+or waiting_for_review block the delete. It also returns 409 while
+automations use the segment, and the message names them. It returns 409
+while the segment is being changed too. A second delete returns 404.
 
 	@param ctx context.Context - for authentication, logging, cancellation, deadlines, tracing, etc. Passed from http.Request or context.Background().
 	@param accountId Account ID

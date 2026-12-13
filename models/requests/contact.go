@@ -8,6 +8,8 @@ import (
 )
 
 // CreateContactRequest represents a request to create an account-global contact.
+// Attribute keys are the account's contact fields, which the dashboard and
+// ContactFieldsAPI manage.
 //
 // Language is the contact's language: a language tag such as "de" or "de-AT",
 // or the English or native name of a language such as "German" or "Deutsch".

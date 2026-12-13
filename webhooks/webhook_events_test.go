@@ -149,6 +149,8 @@ func TestKnownValuesMatchSpec(t *testing.T) {
 				string(ComplaintReporterYahoo),
 				string(ComplaintReporterMicrosoft),
 				string(ComplaintReporterComcast),
+				string(ComplaintReporterTelenet),
+				string(ComplaintReporterValidity),
 			},
 		},
 		{
@@ -156,6 +158,7 @@ func TestKnownValuesMatchSpec(t *testing.T) {
 			spec: changedFields.KnownValues,
 			declared: []string{
 				string(ChangedFieldEmail),
+				string(ChangedFieldExternalID),
 				string(ChangedFieldFirstName),
 				string(ChangedFieldLastName),
 				string(ChangedFieldLanguage),
@@ -231,6 +234,7 @@ const contactJSON = `{
 	"created_at": "2026-09-21T10:15:00Z",
 	"updated_at": "2026-10-21T10:15:00Z",
 	"email": "someone@example.com",
+	"external_id": "user_1042",
 	"first_name": "Ada",
 	"last_name": "Lovelace",
 	"status": "enabled",
@@ -501,6 +505,8 @@ func TestContactEventParsing(t *testing.T) {
 		assert.Equal(t, "", contact.StatusReason)
 		assert.Equal(t, "valid", contact.ValidationStatus)
 		assert.Equal(t, "someone@example.com", contact.Email)
+		require.NotNil(t, contact.ExternalID)
+		assert.Equal(t, "user_1042", *contact.ExternalID)
 		assert.Equal(t, "Ada", contact.FirstName)
 		assert.Equal(t, "Lovelace", contact.LastName)
 		assert.Equal(t, "enabled", contact.Status)

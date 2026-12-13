@@ -179,8 +179,8 @@ DeleteList Delete List
 # Soft-deletes one account-scoped list and keeps its memberships
 
 Returns 409 while a campaign that still needs the list references it, as an
-included or an excluded list, or while a segment refers to it in a list
-condition. The second refusal names the segments.
+included or an excluded list, or while a live segment or an automation
+refers to it. The refusal for segments or automations names them.
 
 	@param ctx context.Context - for authentication, logging, cancellation, deadlines, tracing, etc. Passed from http.Request or context.Background().
 	@param accountId Account ID

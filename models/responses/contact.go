@@ -21,11 +21,15 @@ type Contact struct {
 	// "de", or nil when the contact has no language. The pages that a
 	// recipient opens from an email, such as the unsubscribe page, use it
 	// before the account's default language.
-	Language         *string        `json:"language"`
-	Status           string         `json:"status"`
-	StatusReason     string         `json:"status_reason"`
-	Unsubscribed     bool           `json:"unsubscribed"`
-	UnsubscribedAt   *time.Time     `json:"unsubscribed_at"`
+	Language       *string    `json:"language"`
+	Status         string     `json:"status"`
+	StatusReason   string     `json:"status_reason"`
+	Unsubscribed   bool       `json:"unsubscribed"`
+	UnsubscribedAt *time.Time `json:"unsubscribed_at"`
+	// Attributes holds the contact's values, by contact field key. Writes
+	// accept only canonical values of the account's contact fields, but
+	// older values can be any JSON value, so do not assume the type of a
+	// value.
 	Attributes       map[string]any `json:"attributes"`
 	ValidationStatus string         `json:"validation_status"`
 	LastValidatedAt  *time.Time     `json:"last_validated_at"`
