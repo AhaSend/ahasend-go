@@ -211,7 +211,9 @@ DeleteContact Delete Contact
 The contact's automation runs, unsubscribe record, list memberships,
 campaign-recipient records, opens and clicks go with it, and a background
 job then removes the contact's stored events. Complaint, permanent and
-protected suppressions stay as they are.
+protected suppressions stay as they are. The contact's consent records stay,
+as the proof of its consent; delete them on the consent records page of the
+dashboard.
 
 	@param ctx context.Context - for authentication, logging, cancellation, deadlines, tracing, etc. Passed from http.Request or context.Background().
 	@param accountId Account ID

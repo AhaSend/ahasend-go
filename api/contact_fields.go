@@ -166,9 +166,9 @@ DeleteContactField Delete Contact Field
 The field goes at once, and its values are removed from every contact in the
 background; until that is done, its key cannot be used for a new field.
 Emails and templates that print the field are not checked: the value prints
-empty. A field that a live segment or an automation uses cannot be deleted:
-the API returns 409, and the message names them. Pass the raw key; the SDK
-encodes it once in the path.
+empty. A field that a live segment, an automation or a sign-up form uses
+cannot be deleted: the API returns 409, and the message names them. Pass the
+raw key; the SDK encodes it once in the path.
 
 	@param ctx context.Context - for authentication, logging, cancellation, deadlines, tracing, etc. Passed from http.Request or context.Background().
 	@param accountId Account ID

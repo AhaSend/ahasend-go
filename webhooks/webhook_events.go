@@ -141,7 +141,9 @@ type WebhookOrigin string
 
 const (
 	// OriginRecipient is a change the contact or recipient made, through an
-	// unsubscribe link, a one-click unsubscribe, or a spam complaint.
+	// unsubscribe link, a one-click unsubscribe, a spam complaint, or a
+	// sign-up with a form, when they confirm it or it joins at once with
+	// single opt-in.
 	OriginRecipient WebhookOrigin = "recipient"
 	// OriginAPI is a change you made through the AhaSend API.
 	OriginAPI WebhookOrigin = "api"

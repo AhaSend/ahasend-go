@@ -92,10 +92,11 @@ info:
     and the `list_contact`.
 
     A webhook scoped to some of your domains gets a contact event only when
-    an email from one of those domains caused it: an unsubscribe, a
-    complaint, or a bounce that disables the contact. A change made through
-    the API or the dashboard, or by email validation, has no domain and goes
-    only to global webhooks.
+    one of those domains caused it: an unsubscribe, a complaint, or a bounce
+    that disables the contact, from an email of that domain, or a sign-up
+    with a form of that domain, which the person confirms or which joins at
+    once with single opt-in. A change made through the API or the dashboard,
+    or by email validation, has no domain and goes only to global webhooks.
 
     A contact event is sent only for a real change. A write that leaves the
     contact and its memberships as they were sends nothing. One write sends one
@@ -134,7 +135,7 @@ info:
 
     Contact and suppression events carry `origin`, which says who made the change:
 
-    - `recipient`: the contact or recipient, through an unsubscribe link, a one-click unsubscribe, or a spam complaint
+    - `recipient`: the contact or recipient, through an unsubscribe link, a one-click unsubscribe, a spam complaint, or a sign-up with a form, when they confirm it or it joins at once with single opt-in
     - `api`: you, through the AhaSend API
     - `dashboard`: you, through the AhaSend dashboard
     - `system`: AhaSend, for example after a bounce, an expired message or an email validation, or when AhaSend support makes the change
@@ -605,7 +606,7 @@ webhooks:
 
         Triggered when the recipient's mailbox provider reports your campaign email as spam through its feedback loop. This event is sent for campaign email.
 
-        `data.complaint.feedback_type` is the feedback type of the report, `abuse` or `fraud`. `data.complaint.reporter` is the feedback loop that sent the report.
+        `data.complaint.feedback_type` is the feedback type of the report, `abuse` or `fraud`. `data.complaint.reporter` is the mailbox provider that reported the complaint.
 
         **Repeats**: This event is sent for every complaint report that AhaSend matches to the message, also when the recipient is already unsubscribed or suppressed. Drop the repeats by `type` and `data.id`. The contact events and the `suppression.created` event of the same report are sent only when the report changes something, with one exception: a complaint about a campaign sent to a segment sends `contact.complained` when AhaSend records the complaint for the campaign's recipient, also when the contact is already unsubscribed.
 
@@ -2115,11 +2116,12 @@ components:
       type: string
       description: |
         Who made the change: `recipient` for the contact or recipient, through
-        an unsubscribe link, a one-click unsubscribe, or a spam complaint;
-        `api` for you, through the AhaSend API; `dashboard` for you, through
-        the AhaSend dashboard; `system` for AhaSend, for example after a
-        bounce, an expired message or an email validation, or when AhaSend
-        support makes the change.
+        an unsubscribe link, a one-click unsubscribe, a spam complaint, or a
+        sign-up with a form, when they confirm it or it joins at once with
+        single opt-in; `api` for you, through the AhaSend API; `dashboard` for
+        you, through the AhaSend dashboard; `system` for AhaSend, for example
+        after a bounce, an expired message or an email validation, or when
+        AhaSend support makes the change.
 
         This is **not** a closed set: AhaSend can add an origin, and a webhook
         whose origin filter is `null` gets its events. Keep a fallback branch

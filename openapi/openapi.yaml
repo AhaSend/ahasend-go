@@ -121,22 +121,22 @@ info:
 
     Deleting a field removes its values from every contact in the background,
     and its key cannot be used for a new field until that is done. A field
-    that a segment or an automation uses cannot be deleted.
+    that a segment, an automation or a sign-up form uses cannot be deleted.
 
     ### List Scopes
     - `lists:read` - Read lists and list membership
-    - `lists:write` - Create and update lists, and add or remove their contacts
+    - `lists:write` - Create and update lists, and add or remove their contacts; adds to a list with double opt-in send confirmation emails
     - `lists:delete` - Delete lists
 
     ### Lists and membership
-    A list is a static, private, single opt-in container of contacts, and it is
-    what a campaign targets. A membership carries its own `subscription_status`
+    A list is a static, private container of contacts, and it is what a
+    campaign targets. A membership carries its own `subscription_status`
     (`unconfirmed`, `confirmed`, `unsubscribed`, or `complained`), which is
     per-list consent and is independent of the contact's account-wide
-    `unsubscribed` flag. A membership created without a status named is
-    `confirmed`, because that is what a campaign reaches. `complained` is the
-    mailbox provider's verdict, never writable, and a membership holding it is
-    frozen.
+    `unsubscribed` flag. On a list with `opt_in` `single`, a membership
+    created without a status named is `confirmed`, because that is what a
+    campaign reaches. `complained` is the mailbox provider's verdict, never
+    writable, and a membership holding it is frozen.
 
     Deleting a list keeps its memberships, so an unsubscribe survives it.
     Removing a contact from a list deletes the membership row and discards that
@@ -144,6 +144,52 @@ info:
     marketing mail on one list. Expanding a list's members with
     `include_contacts=true` requires `contacts:read` in addition to
     `lists:read`.
+
+    ### Double opt-in
+    A list's `opt_in` is `single` or `double`, and it is for adds through the
+    API only: imports, automations and the dashboard add contacts as
+    `confirmed` on any list. A `double` list names a live sign-up form in `form_id`, whose
+    confirmation email, pages and consent text an add uses; the form's own
+    opt-in, for people who send the form, can be either. A form that a list
+    uses cannot be turned off or deleted until the list changes. Adding a
+    contact to a `double` list:
+
+    | `subscription_status` of the request | New on the list | Already on the list |
+    |---|---|---|
+    | Left out | `unconfirmed`, and the email goes out | Stays as it is, no email |
+    | `unconfirmed` | `unconfirmed`, and the email goes out | Changes to `unconfirmed`, and the email goes out; no email when it already was |
+    | `confirmed` | `confirmed`, no email | Changes to `confirmed`, no email |
+
+    The batch add does the same for new members and never changes a contact
+    who is already on the list. `unsubscribed` sends no email. The answer
+    says for each contact whether an email goes out (`confirmation_email`).
+    No email goes out to a contact that you blocked, that reported spam, or
+    that said a sign-up was not theirs, nor more than a few a day to one
+    address. A contact who unsubscribed, from the list or from everything,
+    gets the email too and comes back on the list when they confirm. When the
+    person confirms, the membership becomes `confirmed` and a consent record
+    is kept; when nobody confirms, the membership stays `unconfirmed`. An add that would send an email while the form is off, or
+    while the domain of its sender is gone or not verified, is refused with
+    409. A key whose sending mode is sandbox sends the confirmation emails to
+    the sandbox.
+
+    ### Consent records
+    A consent record is the proof that a person agreed to get email: the
+    address, the lists, the form and its language, the page, the exact
+    consent text, the times and IP addresses of the sign-up and the
+    confirmation, the confirmation email as it was sent, and when and how the
+    consent ended for each list. A record never changes; only the end of a
+    list is added. It is kept until the end of the third year after the year
+    in which the consent ended for its last list, also when the contact is
+    deleted. Read records with `contacts:read`; a record is deleted only on
+    the consent records page of the dashboard.
+
+    If your own form or app collected the consent, send it as `consent` with
+    an add that names `subscription_status` `confirmed`, on any list and also
+    for a contact who is confirmed already. It becomes a consent record, whose
+    ID the answer gives in `consent_record_id`. The same contact, list, time
+    and text make one record however often they are sent. A contact who
+    unsubscribed from everything must be subscribed again first.
 
     ### Segment Scopes
     - `segments:read` - Read segments, their members and a contact's segments, and preview a definition
@@ -163,6 +209,42 @@ info:
     every list they were on, or has not confirmed a double opt-in, is not
     reached. A contact who unsubscribes from a segment send, or reports it as
     spam, gets no more marketing email from the account.
+
+    ### Form Scopes
+    - `forms:read` - Read sign-up forms
+    - `forms:write` - Create, change and publish sign-up forms, and turn them on and off
+    - `forms:delete` - Delete sign-up forms
+
+    ### Forms
+    A sign-up form has a draft and, after its first publish, a published
+    version, which its page and its embed show to visitors. Create Form and
+    Update Form change the draft only; Publish Form puts the draft online.
+    A publish goes online at once when the form needs no content check, such
+    as after a change of a color only. Otherwise an automated content check
+    reads the form first, and the form shows `publish.status` `publishing`
+    until it is done; no webhook marks its end, so read the form again to
+    see it. A form that did not pass the check, or that an admin blocked,
+    shows the text that the editor shows, never the reason.
+
+    `urls`, `embed_code` and `html_code` are those of the published version,
+    and of the draft before the first publish. A picture of the design
+    (`design.image`, `design.logo`) is named by its address in the account's
+    media library, both in a request and in the answer; upload pictures in
+    the dashboard.
+
+    A create needs `name`, `list_ids` and `from`; the other fields come from
+    the account's Branding and the first texts of the form's language. An
+    update changes the fields that it names: each field of an object on its
+    own, an array as a whole, and `null` empties a text, a number, an array
+    or a picture. A new `language` changes the texts that are still the
+    first texts of the old language into those of the new one, and then the
+    texts that the request names take their place. `id`, `state`,
+    `publish` and the other fields that only AhaSend sets are refused.
+
+    On a paid plan, a create or an update with `opt_in` `single` turns single
+    opt-in on: the form keeps the label of the API key that turned it on, in
+    `single_accepted_by`, and the time. Without a paid plan it is refused with
+    403 and nothing is saved.
 
     ### Event Scopes
     - `events:send` - Send custom events of contacts
@@ -274,9 +356,14 @@ info:
       completion. They store and replay a successful 201, including the same
       one-time `secret_key`; a controller-produced 4xx is not stored and leaves
       the key in progress until its execution lease expires.
-    - Create Segment, Create Contact Field, Create Automation, Test Automation
-      and Test Campaign store and replay a 2xx only. A 4xx is not stored: it
-      releases the key, so a retry with the same key runs again.
+    - Create Segment, Create Contact Field, Create Automation, Test Automation,
+      Test Campaign, and Create, Update, Publish, Turn On and Turn Off Form
+      store and replay a 2xx only. A 4xx is not stored: it releases the key,
+      so a retry with the same key runs again.
+    - Create List and Batch Add List Contacts do not store the 409 for a
+      sign-up form that can't be used: one that is not live, or, for a batch,
+      one whose sender's domain is gone or not verified. A retry with the same
+      key runs again once the form is live and its domain is verified.
     - Server errors (5xx) are not stored. After a 5xx, a timeout or a lost
       answer, retry the same request with the same key: the retry is safe and
       does not repeat what the first request did. When the answer has a
@@ -500,6 +587,40 @@ components:
             $ref: '#/components/schemas/ErrorResponse'
           example:
             message: "An account can have at most 100 segments. Delete a segment to add another."
+
+    FormWriteConflict:
+      description: |
+        Either the form, its lists or the account refuse the write, or an
+        execution with this idempotency key is still in progress. The
+        refusals, by their messages:
+        - `The form is being changed. Try again in a moment.`
+        - `An account can have at most 100 forms. Delete a form to add another.` (Create Form)
+        - `This form did not pass an automated content check. You can change it, or contact support if you believe this is an error.` for a form that an admin blocked (Publish Form, Turn On Form)
+        - `Publish the form before you turn it on.` (Turn On Form)
+        - `Used by lists: A, B. Change those lists first.` (Turn Off Form)
+        - `Forms need the key of the unsubscribe links.` (Publish Form, Turn On Form)
+
+        The in-progress case is identified only by `Idempotent-Replayed:
+        false` plus a positive integer `Retry-After`; retry it after that
+        many seconds with the same key. A refusal has neither header and is
+        not stored for the `Idempotency-Key`, so a retry with the same key
+        runs again.
+      headers:
+        Idempotent-Replayed:
+          description: |
+            `false` with a positive `Retry-After` means an execution is in
+            progress. Absent means a refusal.
+          schema:
+            type: string
+            enum: ['false']
+        Retry-After:
+          $ref: '#/components/headers/IdempotencyRetryAfter'
+      content:
+        application/json:
+          schema:
+            $ref: '#/components/schemas/ErrorResponse'
+          example:
+            message: "Publish the form before you turn it on."
 
     ContactFieldCreateConflict:
       description: |
@@ -3883,9 +4004,10 @@ components:
       additionalProperties: false
       description: |
         One create-or-update input. On update, omitted or null scalar fields
-        leave stored values unchanged. On create, omitted or null fields use
-        the same defaults as `CreateContactRequest`. A present attributes
-        object is merged and null attribute members remove existing keys.
+        leave stored values unchanged, with one exception that `status_reason`
+        describes. On create, omitted or null fields use the same defaults as
+        `CreateContactRequest`. A present attributes object is merged and null
+        attribute members remove existing keys.
       required: [email]
       properties:
         email:
@@ -3923,6 +4045,11 @@ components:
           enum: [enabled, disabled, blocked, null]
         status_reason:
           type: [string, 'null']
+          description: |
+            Why the contact has its status. On update, omitted or null leaves
+            it unchanged, except when the input also has a `status` that
+            changes the contact's status, or the stored reason is one of
+            AhaSend's email validation: the reason is then empty.
         unsubscribed:
           type: [boolean, 'null']
         attributes:
@@ -4076,8 +4203,9 @@ components:
       additionalProperties: false
       description: |
         A partial contact update. Omitted or null scalar fields and a null
-        attributes object leave stored values unchanged. A present attributes
-        object is merged; a null member removes that attribute key.
+        attributes object leave stored values unchanged, with one exception
+        that `status_reason` describes. A present attributes object is merged;
+        a null member removes that attribute key.
       properties:
         email:
           type: [string, 'null']
@@ -4112,6 +4240,11 @@ components:
           enum: [enabled, disabled, blocked, null]
         status_reason:
           type: [string, 'null']
+          description: |
+            Why the contact has its status. Omitted or null leaves it
+            unchanged, except when the request also has a `status` that
+            changes the contact's status, or the stored reason is one of
+            AhaSend's email validation: the reason is then empty.
         unsubscribed:
           type: [boolean, 'null']
         attributes:
@@ -4262,8 +4395,8 @@ components:
       type: object
       additionalProperties: false
       description: |
-        A static, private, single opt-in container of contacts, and the unit a
-        campaign targets.
+        A static, private container of contacts, and the unit a campaign
+        targets.
       required:
         - object
         - id
@@ -4272,6 +4405,8 @@ components:
         - name
         - description
         - tags
+        - opt_in
+        - form_id
         - contact_count
       properties:
         object:
@@ -4301,6 +4436,21 @@ components:
           description: Always present; an empty array when the list carries no tags
           items:
             type: string
+        opt_in:
+          type: string
+          enum: [single, double]
+          description: |
+            What an add through the API does. `single` adds the contact as
+            `confirmed` when no status is named; `double` adds them as
+            `unconfirmed` and sends the confirmation email of the form
+            `form_id`. Imports and the dashboard add contacts as `confirmed`
+            either way.
+        form_id:
+          type: [string, 'null']
+          format: uuid
+          description: |
+            The sign-up form whose confirmation email, pages and consent text
+            an add to a `double` list uses; null for a `single` list.
         contact_count:
           type: integer
           minimum: 0
@@ -4324,6 +4474,8 @@ components:
         - name
         - description
         - tags
+        - opt_in
+        - form_id
       properties:
         object:
           type: string
@@ -4352,6 +4504,21 @@ components:
           description: Always present; an empty array when the list carries no tags
           items:
             type: string
+        opt_in:
+          type: string
+          enum: [single, double]
+          description: |
+            What an add through the API does. `single` adds the contact as
+            `confirmed` when no status is named; `double` adds them as
+            `unconfirmed` and sends the confirmation email of the form
+            `form_id`. Imports and the dashboard add contacts as `confirmed`
+            either way.
+        form_id:
+          type: [string, 'null']
+          format: uuid
+          description: |
+            The sign-up form whose confirmation email, pages and consent text
+            an add to a `double` list uses; null for a `single` list.
 
     CreateContactListRequest:
       type: object
@@ -4386,15 +4553,29 @@ components:
             collapsed; at most 50 tags may survive that normalization. A null
             element is rejected rather than read as an empty string. Null and
             omission both store an empty array.
+        opt_in:
+          type: [string, 'null']
+          enum: [single, double, null]
+          description: |
+            Null and omission both store `single`. `double` requires
+            `form_id`.
+        form_id:
+          type: [string, 'null']
+          format: uuid
+          description: |
+            A live sign-up form of this account, for a `double` list. A form
+            on a `single` list, or `double` without a form, is a 400; a form
+            that the account does not have, or a deleted one, is a 400, and
+            one that is off a 409.
 
     UpdateContactListRequest:
       type: object
       additionalProperties: false
       description: |
         A partial list update. An omitted or null property leaves the stored
-        value unchanged; a present `tags` array replaces the stored tags, and an
-        empty one clears them. A property that is not writable is rejected with
-        400 naming it.
+        value unchanged, apart from `form_id`, whose null names no form; a
+        present `tags` array replaces the stored tags, and an empty one clears
+        them. A property that is not writable is rejected with 400 naming it.
       properties:
         name:
           type: [string, 'null']
@@ -4413,6 +4594,24 @@ components:
           items:
             type: string
           description: Normalized and bounded exactly as on create.
+        opt_in:
+          type: [string, 'null']
+          enum: [single, double, null]
+          description: |
+            Null and omission leave the stored value. A change to `single`
+            clears `form_id`. `double` without a form, from this request or
+            stored on the list, is a 400.
+        form_id:
+          type: [string, 'null']
+          format: uuid
+          description: |
+            Present, it names the form of a `double` list, and null names
+            none; omitted, it leaves the stored form. A form on a `single`
+            list is a 400, also when `single` is the stored value. A form that
+            the account does not have, or a deleted one, is a 400, and one
+            that is not live a 409. The form is checked only when the request
+            changes `opt_in` or `form_id`, so a list whose form an admin
+            turned off can still get a new name.
 
     ListContact:
       type: object
@@ -4492,10 +4691,11 @@ components:
       type: object
       additionalProperties: false
       description: |
-        Names at most `subscription_status`. An empty object is legal and names
-        no status: on a new membership that means `confirmed`, and on one that
-        already exists it leaves the stored status exactly as it is. A property
-        that is not writable is rejected with 400 naming it.
+        Names at most `subscription_status` and `consent`. An empty object is
+        legal and names no status: on a new membership that means `confirmed`
+        on a `single` list and `unconfirmed` on a `double` list, and on one
+        that already exists it leaves the stored status exactly as it is. A
+        property that is not writable is rejected with 400 naming it.
       properties:
         subscription_status:
           type: [string, 'null']
@@ -4504,6 +4704,109 @@ components:
             Null and omission are one case and name no status. `complained` is
             the mailbox provider's verdict rather than the caller's and is
             rejected with 400.
+        consent:
+          $ref: '#/components/schemas/ListContactConsent'
+
+    ListContactConsent:
+      type: [object, 'null']
+      additionalProperties: false
+      description: |
+        Your own proof that the person agreed, for a request that names
+        `subscription_status` `confirmed`; with another status it is rejected.
+        It becomes a consent record of the list when the membership is
+        `confirmed` after the write. The same contact, list, time and text
+        make one record, and a repeat answers with its ID. Null and omission
+        send no proof.
+      required: [given_at, text]
+      properties:
+        given_at:
+          type: string
+          format: date-time
+          description: |
+            When the person agreed; from 2000-01-01T00:00:00Z to one minute
+            after the time of the request, for a clock that runs a little ahead
+        text:
+          type: string
+          minLength: 1
+          maxLength: 5000
+          description: |
+            The exact text that the person agreed to, without NUL characters;
+            a text of only spaces is refused
+        page_url:
+          type: [string, 'null']
+          format: uri
+          maxLength: 2000
+          description: The `http` or `https` address of the page where the person agreed
+        ip:
+          type: [string, 'null']
+          description: The IPv4 or IPv6 address from which the person agreed
+
+    ListContactAddResult:
+      type: object
+      additionalProperties: false
+      description: |
+        The membership after an add of one contact, with whether a
+        confirmation email goes out and the consent record of the request's
+        `consent`.
+      required:
+        - object
+        - list_id
+        - contact_id
+        - email
+        - subscription_status
+        - subscribed_at
+        - unsubscribed_at
+        - created_at
+        - updated_at
+        - confirmation_email
+        - consent_record_id
+      properties:
+        object:
+          type: string
+          enum: [list_contact]
+          description: Object type identifier
+        list_id:
+          type: string
+          format: uuid
+          description: The list this membership is on
+        contact_id:
+          type: string
+          format: uuid
+          description: The contact this membership belongs to
+        email:
+          type: string
+          format: email
+          description: The contact's normalized email address
+        subscription_status:
+          type: string
+          enum: [unconfirmed, confirmed, unsubscribed, complained]
+          description: Per-list consent, as on `ListContact`
+        subscribed_at:
+          type: [string, 'null']
+          format: date-time
+          description: When consent was given, as on `ListContact`
+        unsubscribed_at:
+          type: [string, 'null']
+          format: date-time
+          description: When the membership became `unsubscribed`, as on `ListContact`
+        created_at:
+          type: string
+          format: date-time
+          description: When the membership was created
+        updated_at:
+          type: string
+          format: date-time
+          description: When the membership was last updated
+        confirmation_email:
+          type: boolean
+          description: Whether this request sends the confirmation email of the list's form
+        consent_record_id:
+          type: [string, 'null']
+          format: uuid
+          description: |
+            The consent record of the request's `consent`; null when it
+            carried none, or when the membership is not `confirmed` after the
+            write.
 
     BatchAddListContactInput:
       type: object
@@ -4513,9 +4816,13 @@ components:
 
         None of that is a request-level rejection, which is why it is stated
         here rather than constrained above: an entry that names neither
-        identifier, names both, or carries any other property is reported
-        `invalid` at its own position inside a 200, and one naming nobody in
-        this account is reported `not_found`.
+        identifier, names both, carries any other property, names a
+        `subscription_status` that is not writable, or carries a `consent`
+        that is wrong or stands beside another status than `confirmed` is
+        reported `invalid` at its own position inside a 200, and one naming
+        nobody in this account is reported `not_found`. An entry with
+        `consent` for a contact who unsubscribed from everything is `invalid`
+        too.
       properties:
         email:
           type: [string, 'null']
@@ -4525,6 +4832,15 @@ components:
           type: [string, 'null']
           format: uuid
           description: Contact ID
+        subscription_status:
+          type: [string, 'null']
+          enum: [confirmed, unconfirmed, unsubscribed, null]
+          description: |
+            The status of a new membership. Null and omission name none, which
+            is `confirmed` on a `single` list and `unconfirmed` on a `double`
+            list. An existing membership never changes.
+        consent:
+          $ref: '#/components/schemas/ListContactConsent'
 
     BatchAddListContactsRequest:
       type: object
@@ -4545,7 +4861,7 @@ components:
         One entry's outcome. `position` is the entry's index in the request
         array and the only handle an entry that named no single identifier
         carries.
-      required: [position, outcome]
+      required: [position, outcome, confirmation_email, consent_record_id]
       properties:
         position:
           type: integer
@@ -4578,6 +4894,15 @@ components:
         reason:
           type: string
           description: Caller-safe reason present only on `not_found` and `invalid`
+        confirmation_email:
+          type: boolean
+          description: Whether this request sends the confirmation email of the list's form to the entry's contact
+        consent_record_id:
+          type: [string, 'null']
+          format: uuid
+          description: |
+            The consent record of the entry's `consent`; null when it carried
+            none, or when the membership is not `confirmed`.
 
     BatchAddListContactsResponse:
       type: object
@@ -4640,7 +4965,987 @@ components:
         pagination:
           $ref: '#/components/schemas/ContactPagination'
 
+    # Consent Record Schemas
+    ConsentRecord:
+      type: object
+      additionalProperties: false
+      description: |
+        The proof that a person agreed to get email (see Consent records). A
+        value that the source does not give is null, such as the IP address
+        of the sign-up when the API added the contact with a confirmation
+        email.
+      required:
+        - object
+        - id
+        - source
+        - form_id
+        - form_name
+        - contact_id
+        - contact_exists
+        - email
+        - language
+        - consent_text
+        - consent_box
+        - page_url
+        - signed_up_at
+        - signup_ip
+        - confirmation_email
+        - confirmed_at
+        - confirmed_ip
+        - lists
+        - kept_until
+        - created_at
+      properties:
+        object:
+          type: string
+          enum: [consent_record]
+          description: Object type identifier
+        id:
+          type: string
+          format: uuid
+          description: Unique identifier for the record
+        source:
+          type: string
+          enum: [form, api, preference_page]
+          description: |
+            `form` for a sign-up form, `api` for an add through the API, with
+            a confirmation email or with your own proof, and
+            `preference_page` for a person who chose a list on the page of
+            their lists.
+        form_id:
+          type: [string, 'null']
+          format: uuid
+          description: The form whose consent text and email were used; null for your own proof
+        form_name:
+          type: [string, 'null']
+          description: The name of the form at the time of the sign-up
+        contact_id:
+          type: [string, 'null']
+          format: uuid
+          description: The contact who joined
+        contact_exists:
+          type: boolean
+          description: Whether the contact is still in the account
+        email:
+          type: string
+          format: email
+          description: The address at the time of the sign-up
+        language:
+          type: string
+          description: The language of the form, or of the contact for your own proof; empty when unknown
+        consent_text:
+          type: string
+          description: The exact consent text that the person agreed to
+        consent_box:
+          type: boolean
+          description: Whether the person ticked a box to agree
+        page_url:
+          type: [string, 'null']
+          description: The page where the person signed up
+        signed_up_at:
+          type: string
+          format: date-time
+          description: When the person signed up, or agreed for your own proof
+        signup_ip:
+          type: [string, 'null']
+          description: The IP address of the sign-up
+        confirmation_email:
+          oneOf:
+            - $ref: '#/components/schemas/ConsentRecordEmail'
+            - type: 'null'
+          description: The confirmation email as it was sent; null for a record without one
+        confirmed_at:
+          type: [string, 'null']
+          format: date-time
+          description: |
+            When the person confirmed, or agreed for your own proof; null when
+            they joined at once with single opt-in
+        confirmed_ip:
+          type: [string, 'null']
+          description: The IP address of the confirmation
+        lists:
+          type: array
+          description: The lists of the record, each with the end of its consent
+          items:
+            $ref: '#/components/schemas/ConsentRecordList'
+        kept_until:
+          type: [string, 'null']
+          format: date
+          description: |
+            The last day, in UTC, on which the record is kept: the end of the
+            third year after the year in which the consent ended for its last
+            list. Null while the consent holds for a list.
+        created_at:
+          type: string
+          format: date-time
+          description: When the record was stored
+
+    ConsentRecordEmail:
+      type: object
+      additionalProperties: false
+      description: The confirmation email of a record as it was sent
+      required: [from_email, from_name, subject, text, sent_at]
+      properties:
+        from_email:
+          type: string
+          format: email
+          description: The sender's address
+        from_name:
+          type: string
+          description: The sender's name; empty for none
+        subject:
+          type: string
+          description: The subject
+        text:
+          type: string
+          description: The text part, with the person's confirm link replaced
+        sent_at:
+          type: array
+          description: |
+            When the email went out: the first send, and each send that the
+            person asked for with "send again" on the page after a sign-up of
+            a form. When no send is known to have gone out, for example
+            because the answer of the mail server was lost, it holds one time
+            instead: when the first send was first tried, or when it was
+            queued if it was never tried. It is empty for a record with no
+            send.
+          items:
+            type: string
+            format: date-time
+
+    ConsentRecordList:
+      type: object
+      additionalProperties: false
+      required: [list_id, list_name, ended_at, end_reason]
+      properties:
+        list_id:
+          type: string
+          format: uuid
+          description: The list
+        list_name:
+          type: string
+          description: The name of the list at the time of the sign-up
+        ended_at:
+          type: [string, 'null']
+          format: date-time
+          description: When the consent for this list ended; null while it holds
+        end_reason:
+          type: [string, 'null']
+          enum: [unsubscribed, complained, unconfirmed, removed, contact_deleted, list_deleted, null]
+          description: |
+            How the consent ended: an unsubscribe from the list or from
+            everything, a spam report, a change back to `unconfirmed`, a
+            removal from the list, or the delete of the contact or of the list
+
+    PaginatedConsentRecordsResponse:
+      type: object
+      additionalProperties: false
+      required:
+        - object
+        - data
+        - pagination
+      properties:
+        object:
+          type: string
+          enum: [list]
+        data:
+          type: array
+          items:
+            $ref: '#/components/schemas/ConsentRecord'
+        pagination:
+          $ref: '#/components/schemas/ContactPagination'
+
     # Segment Schemas
+    Form:
+      type: object
+      additionalProperties: false
+      description: |
+        A sign-up form: its draft, the link and the codes of the version that a
+        website shows, and the status of its last publish.
+      required:
+        - object
+        - id
+        - page_name
+        - name
+        - language
+        - state
+        - list_ids
+        - let_choose
+        - from
+        - content
+        - design
+        - opt_in
+        - single_accepted_by
+        - single_accepted_at
+        - texts
+        - after
+        - redirect_url
+        - urls
+        - embed_code
+        - html_code
+        - unpublished_changes
+        - published_at
+        - publish
+        - signups
+        - confirmations
+        - created_at
+        - updated_at
+      properties:
+        object:
+          type: string
+          enum: [form]
+          description: 'Object type identifier'
+        id:
+          type: string
+          format: uuid
+          description: 'Unique identifier for the form'
+        page_name:
+          type: string
+          description: 'The name of the form''s page in its address on the domain''s own subscription host; a new form gets one from its name'
+        name:
+          type: string
+          description: 'The name of the form, which only the account sees'
+        language:
+          type: string
+          enum: [en, bg, cs, da, de, el, es, et, fi, fr, hr, hu, it, lt, lv, nb, nl, pl, pt, ro, sk, sl, sv]
+          description: 'The language of the form''s own texts and of its pages, a code such as `en` or `de`'
+        state:
+          type: string
+          enum: ['off', live]
+          description: '`live` shows the published version; `off` says that sign-ups are closed. Only a publish, a turn on or off and a block change it'
+        list_ids:
+          type: array
+          items:
+            type: string
+            format: uuid
+          maxItems: 50
+          description: 'The lists that a sign-up joins, at most 50'
+        let_choose:
+          type: boolean
+          description: 'Whether the form shows its lists and people tick the ones they want'
+        from:
+          $ref: '#/components/schemas/FormSender'
+        content:
+          $ref: '#/components/schemas/FormContent'
+        design:
+          $ref: '#/components/schemas/FormDesign'
+        opt_in:
+          type: string
+          enum: [double, single]
+          description: '`double` sends a confirmation email after a sign-up; `single` adds people at once, on a paid plan only'
+        single_accepted_by:
+          type: string
+          description: 'The name of the person, or the label of the API key, that turned single opt-in on; empty for double opt-in'
+        single_accepted_at:
+          type: [string, 'null']
+          format: date-time
+          description: 'When single opt-in was turned on; null for double opt-in'
+        texts:
+          $ref: '#/components/schemas/FormTexts'
+        after:
+          type: string
+          enum: [message, redirect]
+          description: 'What follows a sign-up: the thank-you text, or a redirect to `redirect_url`'
+        redirect_url:
+          type: string
+          description: 'The address that people go to after a sign-up, for `after` `redirect`'
+        urls:
+          $ref: '#/components/schemas/FormURLs'
+        embed_code:
+          type: string
+          description: 'The script that shows the form on a website'
+        html_code:
+          type: string
+          description: 'The HTML of the form, which posts to its page'
+        unpublished_changes:
+          type: boolean
+          description: 'Whether the draft has changes that are not published; always true before the first publish'
+        published_at:
+          type: [string, 'null']
+          format: date-time
+          description: 'When the form was last published; null before the first publish'
+        publish:
+          oneOf:
+            - $ref: '#/components/schemas/FormPublish'
+            - type: 'null'
+          description: 'The status of the last publish, or `blocked` for a form that an admin blocked; null when the last publish went through, or there was none, and the form is not blocked'
+        signups:
+          type: integer
+          description: 'The number of sign-ups since the form was made'
+        confirmations:
+          type: integer
+          description: 'The number of sign-ups that were confirmed'
+        created_at:
+          type: string
+          format: date-time
+          description: 'When the form was created'
+        updated_at:
+          type: string
+          format: date-time
+          description: 'When the form was last changed'
+
+    FormSender:
+      type: object
+      additionalProperties: false
+      description: |
+        The sender of the confirmation email.
+      required:
+        - email
+        - name
+      properties:
+        email:
+          type: string
+          format: email
+          description: 'The address that the confirmation email comes from, on a verified domain of the account; it sets the form''s domain'
+        name:
+          type: string
+          description: 'The name that the confirmation email comes from'
+
+    FormContent:
+      type: object
+      additionalProperties: false
+      description: |
+        What people see on the form itself.
+      required:
+        - show_logo
+        - overline
+        - heading
+        - text
+        - fields
+        - button
+        - consent
+        - consent_box
+        - privacy_url
+        - notes
+        - footer
+      properties:
+        show_logo:
+          type: boolean
+          description: 'Whether the form shows the logo of the design'
+        overline:
+          type: string
+          description: 'The short text above the heading'
+        heading:
+          type: string
+          description: 'The heading of the form'
+        text:
+          type: string
+          description: 'The text below the heading'
+        fields:
+          type: array
+          items:
+            $ref: '#/components/schemas/FormField'
+          maxItems: 10
+          description: 'The fields of the form, in order; the email address field is always one of them. An array is replaced as a whole'
+        button:
+          type: string
+          description: 'The text of the button'
+        consent:
+          type: string
+          description: 'The consent text that the form shows and that a consent record keeps'
+        consent_box:
+          type: boolean
+          description: 'Whether people tick a box to agree to the consent text'
+        privacy_url:
+          type: string
+          description: 'The link to the privacy policy, which a publish needs'
+        notes:
+          type: string
+          description: 'The small text below the button'
+        footer:
+          type: array
+          items:
+            $ref: '#/components/schemas/FormFooterLink'
+          maxItems: 10
+          description: 'The links at the foot of the page'
+
+    FormField:
+      type: object
+      additionalProperties: false
+      description: |
+        A field of a form. `key` is there for the source `contact_field` only.
+      required:
+        - source
+        - label
+        - placeholder
+        - type
+        - required
+        - options
+      properties:
+        source:
+          type: string
+          enum: [email, first_name, last_name, contact_field]
+          description: 'Where the answer goes: the email address, the first or last name, or a contact field'
+        key:
+          type: string
+          description: 'The key of the contact field, for the source `contact_field`; left out for the other sources'
+        label:
+          type: string
+          description: 'The label of the field'
+        placeholder:
+          type: string
+          description: 'The text in the empty field'
+        type:
+          type: string
+          enum: [text, select, number, boolean, date]
+          description: 'How the field asks: `select` shows `options` as a list of choices; `number`, `boolean` and `date` follow from the type of the contact field'
+        required:
+          type: boolean
+          description: 'Whether the field must be filled in; the email address is always required'
+        options:
+          type: array
+          items:
+            type: string
+          maxItems: 50
+          description: 'The choices of a `select` field'
+
+    FormFooterLink:
+      type: object
+      additionalProperties: false
+      description: |
+        A link at the foot of a form's page.
+      required:
+        - label
+        - url
+      properties:
+        label:
+          type: string
+          description: 'The text of the link'
+        url:
+          type: string
+          description: 'The address of the link'
+
+    FormDesign:
+      type: object
+      additionalProperties: false
+      description: |
+        How the form and its pages look.
+      required:
+        - background
+        - image
+        - image_place
+        - image_shade
+        - logo
+        - card
+        - card_color
+        - text
+        - accent
+        - button
+        - button_text
+        - field_background
+        - field_border
+        - heading_font
+        - body_font
+        - heading_size
+        - logo_size
+        - align
+        - corners
+        - button_place
+        - embed_layout
+        - embed_clear
+      properties:
+        background:
+          type: string
+          description: 'The color of the page, as `#rrggbb`'
+        image:
+          type: [string, 'null']
+          format: uri
+          description: 'The address in the account''s media library of the picture of the page, or null for none. A picture that was deleted from the media library shows null, but the draft keeps it, and each update and publish refuses it at `design.image` until an update names another picture or null.'
+        image_place:
+          type: string
+          enum: [behind, beside]
+          description: 'Where the picture is: behind the form or beside it'
+        image_shade:
+          type: integer
+          minimum: 0
+          maximum: 90
+          description: 'How much the picture behind the form is darkened, in percent'
+        logo:
+          type: [string, 'null']
+          format: uri
+          description: 'The address in the account''s media library of the logo, or null for none. A picture that was deleted from the media library shows null, but the draft keeps it, and each update and publish refuses it at `design.logo` until an update names another picture or null.'
+        card:
+          type: boolean
+          description: 'Whether the form is on a card'
+        card_color:
+          type: string
+          description: 'The color of the card, as `#rrggbb`'
+        text:
+          type: string
+          description: 'The color of the text, as `#rrggbb`'
+        accent:
+          type: string
+          description: 'The color of the links and of the focus, as `#rrggbb`'
+        button:
+          type: string
+          description: 'The color of the button, as `#rrggbb`'
+        button_text:
+          type: string
+          description: 'The color of the text of the button, as `#rrggbb`'
+        field_background:
+          type: string
+          description: 'The color of the fields, as `#rrggbb`'
+        field_border:
+          type: string
+          description: 'The color of the border of the fields, as `#rrggbb`'
+        heading_font:
+          type: string
+          description: 'The key of the font of the heading; the font must have the letters of the form''s language'
+        body_font:
+          type: string
+          description: 'The key of the font of the other texts; the font must have the letters of the form''s language'
+        heading_size:
+          type: string
+          enum: [s, m, l]
+          description: 'The size of the heading'
+        logo_size:
+          type: string
+          enum: [s, m, l]
+          description: 'The size of the logo'
+        align:
+          type: string
+          enum: [center, left]
+          description: 'How the texts are aligned'
+        corners:
+          type: integer
+          minimum: 0
+          maximum: 28
+          description: 'The radius of the corners, in pixels'
+        button_place:
+          type: string
+          enum: [inside, beside, below]
+          description: 'Where the button is next to the email address field'
+        embed_layout:
+          type: string
+          enum: [full, compact]
+          description: 'The layout of the form in an embed'
+        embed_clear:
+          type: boolean
+          description: 'Whether an embed has no background of its own'
+
+    FormTexts:
+      type: object
+      additionalProperties: false
+      description: |
+        The texts of the steps after a sign-up.
+      required:
+        - inbox_heading
+        - inbox_text
+        - email_subject
+        - email_text
+        - email_button
+        - thanks_heading
+        - thanks_text
+      properties:
+        inbox_heading:
+          type: string
+          description: 'The heading of the page that asks people to confirm in their inbox'
+        inbox_text:
+          type: string
+          description: 'The text of that page'
+        email_subject:
+          type: string
+          description: 'The subject of the confirmation email'
+        email_text:
+          type: string
+          description: 'The text of the confirmation email'
+        email_button:
+          type: string
+          description: 'The text of the button of the confirmation email'
+        thanks_heading:
+          type: string
+          description: 'The heading of the thank-you page'
+        thanks_text:
+          type: string
+          description: 'The text of the thank-you page'
+
+    FormURLs:
+      type: object
+      additionalProperties: false
+      description: |
+        The addresses of the form's page and of its embed script.
+      required:
+        - page
+        - embed_script
+      properties:
+        page:
+          type: string
+          format: uri
+          description: 'The page of the form'
+        embed_script:
+          type: string
+          format: uri
+          description: 'The script of the embed code'
+
+    FormPublish:
+      type: object
+      additionalProperties: false
+      description: |
+        The status of a form's last publish, or `blocked`, with the text that
+        the editor shows about it. The text names no reason of a check.
+      required:
+        - status
+        - message
+      properties:
+        status:
+          type: string
+          enum: [publishing, failed, not_run, changed, blocked]
+          description: |
+            `publishing` while the content check runs; `failed` when the form
+            did not pass it; `not_run` when the check could not run;
+            `changed` when the form changed while it was checked, so nothing
+            went online; `blocked` for a form that an admin blocked, which
+            can't be published or turned on
+        message:
+          type: string
+          description: The text that the editor shows for the status
+
+    FormSenderInput:
+      type: object
+      additionalProperties: false
+      description: |
+        The sender of the confirmation email. An omitted property keeps its value; `null` empties a text, a number or
+        an array. `null` for a boolean is refused.
+      properties:
+        email:
+          type: [string, 'null']
+          format: email
+          description: 'The address that the confirmation email comes from, on a verified domain of the account; it sets the form''s domain'
+        name:
+          type: [string, 'null']
+          description: 'The name that the confirmation email comes from'
+
+    FormContentInput:
+      type: object
+      additionalProperties: false
+      description: |
+        What people see on the form itself. An omitted property keeps its value; `null` empties a text, a number or
+        an array. `null` for a boolean is refused.
+        An array is replaced as a whole.
+      properties:
+        show_logo:
+          type: boolean
+          description: 'Whether the form shows the logo of the design'
+        overline:
+          type: [string, 'null']
+          description: 'The short text above the heading'
+        heading:
+          type: [string, 'null']
+          description: 'The heading of the form'
+        text:
+          type: [string, 'null']
+          description: 'The text below the heading'
+        fields:
+          type: [array, 'null']
+          items:
+            $ref: '#/components/schemas/FormFieldInput'
+          maxItems: 10
+          description: 'The fields of the form, in order; the email address field is always one of them. An array is replaced as a whole'
+        button:
+          type: [string, 'null']
+          description: 'The text of the button'
+        consent:
+          type: [string, 'null']
+          description: 'The consent text that the form shows and that a consent record keeps'
+        consent_box:
+          type: boolean
+          description: 'Whether people tick a box to agree to the consent text'
+        privacy_url:
+          type: [string, 'null']
+          description: 'The link to the privacy policy, which a publish needs'
+        notes:
+          type: [string, 'null']
+          description: 'The small text below the button'
+        footer:
+          type: [array, 'null']
+          items:
+            $ref: '#/components/schemas/FormFooterLinkInput'
+          maxItems: 10
+          description: 'The links at the foot of the page'
+
+    FormFieldInput:
+      type: object
+      additionalProperties: false
+      description: |
+        A field of a form. A property that an item leaves out is empty.
+      properties:
+        source:
+          type: string
+          enum: [email, first_name, last_name, contact_field]
+          description: 'Where the answer goes: the email address, the first or last name, or a contact field'
+        key:
+          type: string
+          description: 'The key of the contact field, for the source `contact_field`; left out for the other sources'
+        label:
+          type: string
+          description: 'The label of the field'
+        placeholder:
+          type: string
+          description: 'The text in the empty field'
+        type:
+          type: string
+          enum: [text, select, number, boolean, date]
+          description: 'How the field asks: `select` shows `options` as a list of choices; `number`, `boolean` and `date` follow from the type of the contact field'
+        required:
+          type: boolean
+          description: 'Whether the field must be filled in; the email address is always required'
+        options:
+          type: array
+          items:
+            type: string
+          maxItems: 50
+          description: 'The choices of a `select` field'
+
+    FormFooterLinkInput:
+      type: object
+      additionalProperties: false
+      description: |
+        A link at the foot of a form's page. A property that an item leaves out is empty.
+      properties:
+        label:
+          type: string
+          description: 'The text of the link'
+        url:
+          type: string
+          description: 'The address of the link'
+
+    FormDesignInput:
+      type: object
+      additionalProperties: false
+      description: |
+        How the form and its pages look. An omitted property keeps its value; `null` empties a text, a number or
+        an array. `null` for a boolean is refused.
+        A picture is named by its address in the account's media library, and
+        `null` removes it.
+      properties:
+        background:
+          type: [string, 'null']
+          description: 'The color of the page, as `#rrggbb`'
+        image:
+          type: [string, 'null']
+          format: uri
+          description: 'The address in the account''s media library of the picture of the page, or null to remove it. A picture that was deleted from the media library shows null, but the draft keeps it, and each update and publish refuses it at `design.image` until an update names another picture or null.'
+        image_place:
+          type: [string, 'null']
+          enum: [behind, beside]
+          description: 'Where the picture is: behind the form or beside it'
+        image_shade:
+          type: [integer, 'null']
+          minimum: 0
+          maximum: 90
+          description: 'How much the picture behind the form is darkened, in percent'
+        logo:
+          type: [string, 'null']
+          format: uri
+          description: 'The address in the account''s media library of the logo, or null to remove it. A picture that was deleted from the media library shows null, but the draft keeps it, and each update and publish refuses it at `design.logo` until an update names another picture or null.'
+        card:
+          type: boolean
+          description: 'Whether the form is on a card'
+        card_color:
+          type: [string, 'null']
+          description: 'The color of the card, as `#rrggbb`'
+        text:
+          type: [string, 'null']
+          description: 'The color of the text, as `#rrggbb`'
+        accent:
+          type: [string, 'null']
+          description: 'The color of the links and of the focus, as `#rrggbb`'
+        button:
+          type: [string, 'null']
+          description: 'The color of the button, as `#rrggbb`'
+        button_text:
+          type: [string, 'null']
+          description: 'The color of the text of the button, as `#rrggbb`'
+        field_background:
+          type: [string, 'null']
+          description: 'The color of the fields, as `#rrggbb`'
+        field_border:
+          type: [string, 'null']
+          description: 'The color of the border of the fields, as `#rrggbb`'
+        heading_font:
+          type: [string, 'null']
+          description: 'The key of the font of the heading; the font must have the letters of the form''s language'
+        body_font:
+          type: [string, 'null']
+          description: 'The key of the font of the other texts; the font must have the letters of the form''s language'
+        heading_size:
+          type: [string, 'null']
+          enum: [s, m, l]
+          description: 'The size of the heading'
+        logo_size:
+          type: [string, 'null']
+          enum: [s, m, l]
+          description: 'The size of the logo'
+        align:
+          type: [string, 'null']
+          enum: [center, left]
+          description: 'How the texts are aligned'
+        corners:
+          type: [integer, 'null']
+          minimum: 0
+          maximum: 28
+          description: 'The radius of the corners, in pixels'
+        button_place:
+          type: [string, 'null']
+          enum: [inside, beside, below]
+          description: 'Where the button is next to the email address field'
+        embed_layout:
+          type: [string, 'null']
+          enum: [full, compact]
+          description: 'The layout of the form in an embed'
+        embed_clear:
+          type: boolean
+          description: 'Whether an embed has no background of its own'
+
+    FormTextsInput:
+      type: object
+      additionalProperties: false
+      description: |
+        The texts of the steps after a sign-up. An omitted property keeps its value; `null` empties a text, a number or
+        an array. `null` for a boolean is refused.
+      properties:
+        inbox_heading:
+          type: [string, 'null']
+          description: 'The heading of the page that asks people to confirm in their inbox'
+        inbox_text:
+          type: [string, 'null']
+          description: 'The text of that page'
+        email_subject:
+          type: [string, 'null']
+          description: 'The subject of the confirmation email'
+        email_text:
+          type: [string, 'null']
+          description: 'The text of the confirmation email'
+        email_button:
+          type: [string, 'null']
+          description: 'The text of the button of the confirmation email'
+        thanks_heading:
+          type: [string, 'null']
+          description: 'The heading of the thank-you page'
+        thanks_text:
+          type: [string, 'null']
+          description: 'The text of the thank-you page'
+
+    CreateFormRequest:
+      type: object
+      additionalProperties: false
+      description: |
+        A new form. The fields that the request leaves out come from the
+        account's Branding and the first texts of the form's language, which is
+        the account's recipient language when the request names none.
+      required:
+        - name
+        - list_ids
+        - from
+      properties:
+        page_name:
+          type: [string, 'null']
+          description: 'The name of the form''s page in its address on the domain''s own subscription host; a new form gets one from its name'
+        name:
+          type: string
+          description: 'The name of the form, which only the account sees'
+        language:
+          type: string
+          enum: [en, bg, cs, da, de, el, es, et, fi, fr, hr, hu, it, lt, lv, nb, nl, pl, pt, ro, sk, sl, sv]
+          description: 'The language of the form''s own texts and of its pages, a code such as `en` or `de`'
+        list_ids:
+          type: array
+          items:
+            type: string
+            format: uuid
+          maxItems: 50
+          description: 'The lists that a sign-up joins, at most 50'
+        let_choose:
+          type: boolean
+          description: 'Whether the form shows its lists and people tick the ones they want'
+        from:
+          $ref: '#/components/schemas/FormSenderInput'
+        content:
+          $ref: '#/components/schemas/FormContentInput'
+        design:
+          $ref: '#/components/schemas/FormDesignInput'
+        opt_in:
+          type: string
+          enum: [double, single]
+          description: '`double` sends a confirmation email after a sign-up; `single` adds people at once, on a paid plan only'
+        texts:
+          $ref: '#/components/schemas/FormTextsInput'
+        after:
+          type: string
+          enum: [message, redirect]
+          description: 'What follows a sign-up: the thank-you text, or a redirect to `redirect_url`'
+        redirect_url:
+          type: [string, 'null']
+          description: 'The address that people go to after a sign-up, for `after` `redirect`'
+
+    UpdateFormRequest:
+      type: object
+      additionalProperties: false
+      description: |
+        The fields of the draft that the update changes. Each field of an object
+        changes on its own and an array is replaced as a whole. An omitted
+        property keeps its value; `null` empties a text, a number, an array or a
+        picture, and is refused for an object and a boolean.
+      properties:
+        page_name:
+          type: [string, 'null']
+          description: 'The name of the form''s page in its address on the domain''s own subscription host; a new form gets one from its name'
+        name:
+          type: [string, 'null']
+          description: 'The name of the form, which only the account sees'
+        language:
+          type: string
+          enum: [en, bg, cs, da, de, el, es, et, fi, fr, hr, hu, it, lt, lv, nb, nl, pl, pt, ro, sk, sl, sv]
+          description: 'The language of the form''s own texts and of its pages, a code such as `en` or `de`'
+        list_ids:
+          type: [array, 'null']
+          items:
+            type: string
+            format: uuid
+          maxItems: 50
+          description: 'The lists that a sign-up joins, at most 50'
+        let_choose:
+          type: boolean
+          description: 'Whether the form shows its lists and people tick the ones they want'
+        from:
+          $ref: '#/components/schemas/FormSenderInput'
+        content:
+          $ref: '#/components/schemas/FormContentInput'
+        design:
+          $ref: '#/components/schemas/FormDesignInput'
+        opt_in:
+          type: string
+          enum: [double, single]
+          description: '`double` sends a confirmation email after a sign-up; `single` adds people at once, on a paid plan only'
+        texts:
+          $ref: '#/components/schemas/FormTextsInput'
+        after:
+          type: string
+          enum: [message, redirect]
+          description: 'What follows a sign-up: the thank-you text, or a redirect to `redirect_url`'
+        redirect_url:
+          type: [string, 'null']
+          description: 'The address that people go to after a sign-up, for `after` `redirect`'
+
+    PaginatedFormsResponse:
+      type: object
+      additionalProperties: false
+      required:
+        - object
+        - data
+        - pagination
+      properties:
+        object:
+          type: string
+          enum: [list]
+          description: Object type identifier
+        data:
+          type: array
+          items:
+            $ref: '#/components/schemas/Form'
+        pagination:
+          $ref: '#/components/schemas/ContactPagination'
+
     Segment:
       type: object
       description: |
@@ -7654,10 +8959,12 @@ components:
       description: |
         Who made a change that a contact or suppression event reports:
         `recipient` for the contact or recipient, through an unsubscribe link,
-        a one-click unsubscribe, or a spam complaint; `api` for you, through
-        the AhaSend API; `dashboard` for you, through the AhaSend dashboard;
-        `system` for AhaSend, for example after a bounce, an expired message or
-        an email validation, or when AhaSend support makes the change.
+        a one-click unsubscribe, a spam complaint, or a sign-up with a form,
+        when they confirm it or it joins at once with single opt-in; `api` for
+        you, through the AhaSend API; `dashboard` for you, through the AhaSend
+        dashboard; `system` for AhaSend, for example after a bounce, an expired
+        message or an email validation, or when AhaSend support makes the
+        change.
 
     Webhook:
       type: object
@@ -9771,8 +11078,9 @@ paths:
                 $ref: '#/components/schemas/ErrorResponse'
         '409':
           description: |
-            Automations use it, and the message names them:
-            `Used by automations: A, B. Change those automations first.`
+            Automations or sign-up forms use it, and the message names them:
+            `Used by automations: A, B. Change those automations first.` or
+            `Used by forms: A, B. Change those forms first.`
           content:
             application/json:
               schema:
@@ -17339,9 +18647,10 @@ paths:
         runs, unsubscribe record, list memberships, campaign-recipient records,
         opens, and clicks are permanently removed by cascades. A background job
         then removes the contact's stored events. Complaint, permanent, and
-        protected suppressions remain byte-for-byte unchanged. Prefer
-        unsubscribe over delete when the intent is only to prevent marketing
-        delivery.
+        protected suppressions remain byte-for-byte unchanged. The contact's
+        consent records stay, as the proof of its consent; delete them on the
+        consent records page of the dashboard. Prefer unsubscribe over delete
+        when the intent is only to prevent marketing delivery.
       operationId: deleteContact
       tags:
         - Contacts
@@ -17528,6 +18837,15 @@ paths:
               }
             }
 
+        - lang: javascript
+          label: Node.js 22+ (AhaSend SDK)
+          source: |
+            import { AhaSendClient } from "@ahasend/sdk";
+
+            const client = AhaSendClient.fromEnv();
+            const fields = await client.contactFields.list();
+            console.log("Contact fields listed.", { count: fields.data.length });
+
     post:
       summary: Create Contact Field
       description: |
@@ -17661,6 +18979,21 @@ paths:
               fmt.Printf("Created contact field %s\n", response.Key)
             }
 
+        - lang: javascript
+          label: Node.js 22+ (AhaSend SDK)
+          source: |
+            import { AhaSendClient } from "@ahasend/sdk";
+
+            const client = AhaSendClient.fromEnv();
+            // The SDK sends a fresh Idempotency-Key automatically and reuses it on its own retries.
+            // The key and the type never change.
+            const field = await client.contactFields.create({
+              key: "plan_tier",
+              label: "Plan tier",
+              type: "string",
+            });
+            console.log("Contact field created.", { key: field.key, type: field.type });
+
   /v2/accounts/{account_id}/contact-fields/{key}:
     get:
       summary: Get Contact Field
@@ -17761,6 +19094,15 @@ paths:
               }
               fmt.Printf("%q (%s)\n", response.Label, response.Type)
             }
+
+        - lang: javascript
+          label: Node.js 22+ (AhaSend SDK)
+          source: |
+            import { AhaSendClient } from "@ahasend/sdk";
+
+            const client = AhaSendClient.fromEnv();
+            const field = await client.contactFields.get("plan_tier");
+            console.log("Contact field found.", { key: field.key, label: field.label });
 
     put:
       summary: Update Contact Field
@@ -17897,6 +19239,16 @@ paths:
               fmt.Println(response.Label)
             }
 
+        - lang: javascript
+          label: Node.js 22+ (AhaSend SDK)
+          source: |
+            import { AhaSendClient } from "@ahasend/sdk";
+
+            const client = AhaSendClient.fromEnv();
+            // The label is the only property that changes.
+            const field = await client.contactFields.update("plan_tier", { label: "Subscription plan" });
+            console.log("Contact field updated.", { key: field.key, label: field.label });
+
     delete:
       summary: Delete Contact Field
       description: |
@@ -17964,9 +19316,10 @@ paths:
                 message: contact field not found
         '409':
           description: |
-            Live segments or automations use the field. The message names
-            them: `Used by segments: A, B. Change those segments first.` or
-            `Used by automations: A, B. Change those automations first.`
+            Live segments, automations or sign-up forms use the field. The
+            message names them: `Used by segments: A, B. Change those segments
+            first.`, `Used by automations: A, B. Change those automations
+            first.` or `Used by forms: A, B. Change those forms first.`
           content:
             application/json:
               schema:
@@ -18012,6 +19365,16 @@ paths:
               }
               fmt.Println(response.Message)
             }
+
+        - lang: javascript
+          label: Node.js 22+ (AhaSend SDK)
+          source: |
+            import { AhaSendClient } from "@ahasend/sdk";
+
+            const client = AhaSendClient.fromEnv();
+            // The field's values are removed from every contact in the background.
+            const result = await client.contactFields.delete("plan_tier");
+            console.log("Contact field deleted.", { message: result.message });
 
   # Lists endpoints
   /v2/accounts/{account_id}/lists:
@@ -18145,15 +19508,22 @@ paths:
     post:
       summary: Create List
       description: |
-        Creates one list. Lists are static, private, and single opt-in, and
-        names are not unique within an account. A new list has no members, so
-        its `contact_count` is 0.
+        Creates one list. Lists are static and private, and names are not
+        unique within an account. A new list has no members, so its
+        `contact_count` is 0. A list is `single` opt-in unless the request
+        names `opt_in` `double` with the live sign-up form in `form_id`.
+
+        A `form_id` that names a form that is not live is refused with a 409
+        that carries no idempotency headers. The message says what to do: turn
+        the form on, publish it first, or change it after a failed content
+        check.
 
         The optional `Idempotency-Key` follows the ordinary 24-hour v2 replay
         contract. An identical request replays the same status and semantically
-        equivalent JSON body with `Idempotent-Replayed: true`. Reusing the key
-        with a different method, resolved path, or semantic JSON payload
-        returns 422.
+        equivalent JSON body with `Idempotent-Replayed: true`, apart from the
+        409 for a form that is not live, which is not stored, so a retry runs
+        again once the form is live. Reusing the key with a different method,
+        resolved path, or semantic JSON payload returns 422.
       operationId: createList
       tags:
         - Lists
@@ -18236,9 +19606,10 @@ paths:
                 $ref: '#/components/schemas/ContactList'
         '400':
           description: |
-            Invalid request body, or a property that is not writable. An
-            identical keyed retry replays the stored response with
-            `Idempotent-Replayed: true`.
+            Invalid request body, a property that is not writable, `double`
+            without a form, a form on a `single` list, or a form that the
+            account does not have or deleted. An identical keyed retry replays
+            the stored response with `Idempotent-Replayed: true`.
           headers:
             Idempotent-Replayed:
               $ref: '#/components/headers/IdempotentReplayed'
@@ -18387,10 +19758,10 @@ paths:
       summary: Update List
       description: |
         Partially updates one account-scoped list. An omitted or null property
-        leaves the stored value unchanged; a present `tags` array replaces the
-        stored tags, and an empty one clears them. A stored value that this
-        endpoint would refuse reads back fine and fails only when it is re-sent
-        here.
+        leaves the stored value unchanged, apart from `form_id`, whose null
+        names no form; a present `tags` array replaces the stored tags, and an
+        empty one clears them. A stored value that this endpoint would refuse
+        reads back fine and fails only when it is re-sent here.
       operationId: updateList
       tags:
         - Lists
@@ -18471,7 +19842,10 @@ paths:
               schema:
                 $ref: '#/components/schemas/ContactList'
         '400':
-          description: Malformed `list_id`, invalid request body, or a property that is not writable
+          description: |
+            Malformed `list_id`, invalid request body, a property that is not
+            writable, `double` without a form, a form on a `single` list, or a
+            form that the account does not have or deleted
           content:
             application/json:
               schema:
@@ -18490,6 +19864,15 @@ paths:
                 $ref: '#/components/schemas/ErrorResponse'
         '404':
           description: List not found
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/ErrorResponse'
+        '409':
+          description: |
+            The request changes `opt_in` or `form_id` to a form that is not
+            live. The message says what to do: turn the form on, publish it
+            first, or change it after a failed content check.
           content:
             application/json:
               schema:
@@ -18619,7 +20002,9 @@ paths:
             block it too, with a message that names them: `Used by segments:
             A, B. Change those segments first.` Automations that use the list
             block it as well: `Used by automations: A, B. Change those
-            automations first.` This conflict carries no idempotency headers.
+            automations first.` So do sign-up forms that use the list: `Used
+            by forms: A, B. Change those forms first.` This conflict carries
+            no idempotency headers.
           content:
             application/json:
               schema:
@@ -18820,30 +20205,41 @@ paths:
         This operation only ever inserts: an entry whose membership already
         exists is reported `already_member` and the stored row is left exactly
         as it stands, whatever its status, so bulk work can never erase an
-        unsubscribe. A membership it creates is `confirmed`. No contact is
-        created, and an entry naming nobody in this account is reported
-        `not_found`.
+        unsubscribe. A membership it creates gets the `subscription_status` of
+        its entry, or, when the entry names none, `confirmed` on a `single`
+        list and `unconfirmed` with a confirmation email on a `double` list
+        (see Double opt-in). No contact is created, and an entry naming nobody
+        in this account is reported `not_found`.
+
+        On a `double` list whose form is off, or whose form's sender has lost
+        its domain or is on a domain that is not verified, a request that
+        would send an email is refused whole with a 409 that carries no
+        idempotency headers. Its key is released, so the same request with
+        the same `Idempotency-Key` runs again once the form can send. An
+        identical keyed request after a success replays the answer and sends
+        no second email.
 
         One malformed entry does not cost the others their result. An entry is
         reported `invalid` when it is not an object, names neither or both of
-        `email` and `id`, carries any other property, holds an `id` that is
-        not a string or not a UUID, or an `email` that is not a string or fails
-        the validation contact writes apply, or repeats an identifier another
-        entry already used. Duplicates are
-        counted on the normalized identifier, so `A@x.com` and `a@x.com` are
-        one identifier and both entries fail. A contact named twice by
-        different kinds of identifier is settled by payload order: the earliest
-        position that would create the membership takes `added`, and every
-        later one takes `already_member`. An unknown property beside `data` is
-        still a 400 for the whole request.
+        `email` and `id`, carries any other property, holds an `id` that is not
+        a string or not a UUID, or an `email` that is not a string or fails the
+        validation contact writes apply, or repeats an identifier another entry
+        already used. Duplicates are counted on the normalized identifier, so
+        `A@x.com` and `a@x.com` are one identifier and both entries fail. A
+        contact named twice by different kinds of identifier is settled by
+        payload order: the earliest position that would create the membership
+        takes `added`, and every later one takes `already_member`. Only the
+        `subscription_status` and `consent` of that earliest entry count. An
+        unknown property beside `data` is still a 400 for the whole request.
 
-        The memberships and the optional idempotency replay response commit
-        atomically and use the ordinary 24-hour replay window. Every status
-        this operation's handler produces is stored and replayable: the 200,
-        the 404 for a list that is not there, and each of the 400s below.
-        Reusing a key with a different method, resolved path, or semantic JSON
-        payload returns 422. An identical keyed request replays the same status
-        and a semantically equivalent JSON response.
+        The memberships, the confirmation emails, the consent records and the
+        optional idempotency replay response commit atomically and use the
+        ordinary 24-hour replay window. Every status this operation's handler
+        produces is stored and replayable, apart from the 409 for a form that
+        can't send: the 200, the 404 for a list that is not there, and each of
+        the 400s below. Reusing a key with a different method, resolved path,
+        or semantic JSON payload returns 422. An identical keyed request
+        replays the same status and a semantically equivalent JSON response.
 
         Measured pacing guidance: batch size is a cap, not a throughput target.
         Measure end-to-end latency with representative data, submit the next
@@ -19012,13 +20408,14 @@ paths:
         is already there, and returns the membership either way. No contact is
         created.
 
-        A membership this call creates is `confirmed` unless the body names
-        another status. On a membership that already exists, a body naming no
-        status leaves the stored status exactly as it is: a PUT is not an
-        implicit resubscribe, and naming a status is the deliberate act that
-        may resubscribe. A write that names the status the membership already
-        holds changes nothing at all, `updated_at` included, so a retry leaves
-        the row identical.
+        A membership this call creates gets the status the body names, or, when
+        it names none, `confirmed` on a `single` list and `unconfirmed` with a
+        confirmation email on a `double` list (see Double opt-in). On a
+        membership that already exists, a body naming no status leaves the
+        stored status exactly as it is: a PUT is not an implicit resubscribe,
+        and naming a status is the deliberate act that may resubscribe. A write
+        that names the status the membership already holds changes nothing at
+        all, `updated_at` included, so a retry leaves the row identical.
 
         `confirmed` sets `subscribed_at` and clears `unsubscribed_at`;
         `unsubscribed` sets `unsubscribed_at` and leaves `subscribed_at` as it
@@ -19117,14 +20514,15 @@ paths:
           content:
             application/json:
               schema:
-                $ref: '#/components/schemas/ListContact'
+                $ref: '#/components/schemas/ListContactAddResult'
         '400':
           description: |
             Malformed `list_id`, an absent or non-object body, a property that
-            is not writable, or a `subscription_status` outside `confirmed`,
-            `unconfirmed`, and `unsubscribed`. The body is validated before the
-            membership is read, so naming `complained` is 400 whatever the
-            stored row holds.
+            is not writable, a `subscription_status` outside `confirmed`,
+            `unconfirmed`, and `unsubscribed`, or a `consent` that is wrong or
+            stands beside another status than `confirmed`. The body is
+            validated before the membership is read, so naming `complained` is
+            400 whatever the stored row holds.
           content:
             application/json:
               schema:
@@ -19155,8 +20553,13 @@ paths:
             spam, that verdict is the mailbox provider's rather than the
             caller's, and writing over it would clear the only record of when
             the complaint landed. The membership is frozen and nothing is
-            changed, including by a request naming no status. This conflict
-            carries no idempotency headers.
+            changed, including by a request naming no status. Also a request on
+            a `double` list whose form is off, or whose form's sender has lost
+            its domain or is on a domain that is not verified, that would send
+            the confirmation email, and a `consent` for a contact who
+            unsubscribed from everything, whom you first subscribe again.
+            Nothing is changed then either. This conflict carries no
+            idempotency headers.
           content:
             application/json:
               schema:
@@ -19474,7 +20877,1262 @@ paths:
               schema:
                 $ref: '#/components/schemas/ErrorResponse'
 
+  /v2/accounts/{account_id}/consent-records:
+    get:
+      summary: List Consent Records
+      description: |
+        Returns the account's consent records, newest first, also those of
+        deleted contacts (see Consent records). A record past its keeping is
+        gone. `after` and `before` are mutually exclusive.
+      operationId: getConsentRecords
+      tags:
+        - Consent Records
+      parameters:
+        - name: account_id
+          in: path
+          required: true
+          description: Account ID
+          schema:
+            type: string
+            format: uuid
+        - name: email
+          in: query
+          description: |
+            Exact email filter. The value is trimmed and lowercased before it
+            is compared, and one that is empty filters nothing. A value that is
+            not UTF-8 or that holds a NUL character is a 400.
+          schema:
+            type: string
+        - name: limit
+          in: query
+          description: Maximum number of records to return
+          schema:
+            type: integer
+            minimum: 1
+            maximum: 100
+            default: 100
+        - name: after
+          in: query
+          description: Cursor for the next page; cannot be combined with `before`
+          schema:
+            type: string
+        - name: before
+          in: query
+          description: Cursor for the previous page; cannot be combined with `after`
+          schema:
+            type: string
+      security:
+        - BearerAuth: ["contacts:read"]
+      responses:
+        '200':
+          description: A page of consent records
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/PaginatedConsentRecordsResponse'
+        '400':
+          description: An invalid limit, cursor or `email`, or both cursors
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/ErrorResponse'
+        '401':
+          description: Unauthorized
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/ErrorResponse'
+        '403':
+          description: Missing `contacts:read` scope
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/ErrorResponse'
+        '429':
+          description: Too many requests
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/ErrorResponse'
+        '500':
+          description: Internal server error
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/ErrorResponse'
+
+      x-code-samples:
+        - lang: go
+          label: AhaSend Go SDK
+          source: |
+            package main
+
+            import (
+              "context"
+              "fmt"
+              "log"
+              "os"
+
+              "github.com/AhaSend/ahasend-go"
+              "github.com/AhaSend/ahasend-go/api"
+              "github.com/AhaSend/ahasend-go/models/requests"
+              "github.com/google/uuid"
+            )
+
+            func main() {
+              client := api.NewAPIClient(api.WithAPIKey(os.Getenv("AHASEND_API_KEY")))
+              accountID := uuid.MustParse(os.Getenv("AHASEND_ACCOUNT_ID"))
+              ctx := context.Background()
+
+              // The records of one address, also those of a deleted contact.
+              params := requests.GetConsentRecordsParams{Email: ahasend.String("ada@example.com")}
+              for {
+                response, _, err := client.ConsentRecordsAPI.GetConsentRecords(ctx, accountID, params)
+                if err != nil {
+                  log.Fatalf("Error listing consent records: %v", err)
+                }
+                for _, record := range response.Data {
+                  fmt.Printf("%s: %s on %s\n", record.ID, record.Source, record.SignedUpAt.Format("2006-01-02"))
+                }
+                if !response.Pagination.HasMore || response.Pagination.NextCursor == nil {
+                  break
+                }
+                params.After = response.Pagination.NextCursor
+              }
+            }
+
+  /v2/accounts/{account_id}/consent-records/{record_id}:
+    get:
+      summary: Get Consent Record
+      description: |
+        Returns one consent record of the account, also one of a deleted
+        contact. A record is deleted only on the consent records page of the
+        dashboard.
+      operationId: getConsentRecord
+      tags:
+        - Consent Records
+      parameters:
+        - name: account_id
+          in: path
+          required: true
+          description: Account ID
+          schema:
+            type: string
+            format: uuid
+        - name: record_id
+          in: path
+          required: true
+          description: Consent record ID
+          schema:
+            type: string
+            format: uuid
+      security:
+        - BearerAuth: ["contacts:read"]
+      responses:
+        '200':
+          description: The consent record
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/ConsentRecord'
+        '400':
+          description: Malformed `record_id`
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/ErrorResponse'
+        '401':
+          description: Unauthorized
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/ErrorResponse'
+        '403':
+          description: Missing `contacts:read` scope
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/ErrorResponse'
+        '404':
+          description: Consent record not found, or past its keeping
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/ErrorResponse'
+        '429':
+          description: Too many requests
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/ErrorResponse'
+        '500':
+          description: Internal server error
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/ErrorResponse'
+
+      x-code-samples:
+        - lang: go
+          label: AhaSend Go SDK
+          source: |
+            package main
+
+            import (
+              "context"
+              "fmt"
+              "log"
+              "os"
+
+              "github.com/AhaSend/ahasend-go/api"
+              "github.com/google/uuid"
+            )
+
+            func main() {
+              client := api.NewAPIClient(api.WithAPIKey(os.Getenv("AHASEND_API_KEY")))
+              accountID := uuid.MustParse(os.Getenv("AHASEND_ACCOUNT_ID"))
+              ctx := context.Background()
+
+              recordID := uuid.MustParse("11111111-1111-4111-8111-111111111111")
+
+              record, _, err := client.ConsentRecordsAPI.GetConsentRecord(ctx, accountID, recordID)
+              if err != nil {
+                log.Fatalf("Error getting consent record: %v", err)
+              }
+              fmt.Printf("%s agreed to: %s\n", record.Email, record.ConsentText)
+              for _, list := range record.Lists {
+                // EndReason is nil while the consent for the list holds.
+                if list.EndReason != nil {
+                  fmt.Printf("%s: ended (%s)\n", list.ListName, *list.EndReason)
+                } else {
+                  fmt.Printf("%s: holds\n", list.ListName)
+                }
+              }
+            }
+
   # Segments endpoints
+  /v2/accounts/{account_id}/forms:
+    get:
+      summary: List Forms
+      description: |
+        Returns the account's sign-up forms in newest-first `(created_at, id)`
+        order. `after` and `before` are mutually exclusive.
+      operationId: getForms
+      tags:
+        - Forms
+      parameters:
+        - name: account_id
+          in: path
+          required: true
+          description: Account ID
+          schema:
+            type: string
+            format: uuid
+        - name: limit
+          in: query
+          description: Maximum number of forms to return
+          schema:
+            type: integer
+            minimum: 1
+            maximum: 100
+            default: 100
+        - name: after
+          in: query
+          description: Cursor for the next page; cannot be combined with `before`
+          schema:
+            type: string
+        - name: before
+          in: query
+          description: Cursor for the previous page; cannot be combined with `after`
+          schema:
+            type: string
+      security:
+        - BearerAuth: ["forms:read"]
+      responses:
+        '200':
+          description: Paginated forms
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/PaginatedFormsResponse'
+        '400':
+          description: |
+            Invalid limit or cursor
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/ErrorResponse'
+        '401':
+          description: |
+            Unauthorized
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/ErrorResponse'
+        '403':
+          description: |
+            Missing `forms:read` scope
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/ErrorResponse'
+        '429':
+          description: |
+            Too many requests
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/ErrorResponse'
+        '500':
+          description: |
+            Internal server error
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/ErrorResponse'
+      x-code-samples:
+        - lang: go
+          label: AhaSend Go SDK
+          source: |
+            package main
+
+            import (
+              "context"
+              "fmt"
+              "log"
+              "os"
+
+              "github.com/AhaSend/ahasend-go"
+              "github.com/AhaSend/ahasend-go/api"
+              "github.com/AhaSend/ahasend-go/models/requests"
+              "github.com/google/uuid"
+            )
+
+            func main() {
+              client := api.NewAPIClient(api.WithAPIKey(os.Getenv("AHASEND_API_KEY")))
+              accountID := uuid.MustParse(os.Getenv("AHASEND_ACCOUNT_ID"))
+              ctx := context.Background()
+
+              params := requests.GetFormsParams{Limit: ahasend.Int32(50)}
+              for {
+                response, _, err := client.FormsAPI.GetForms(ctx, accountID, params)
+                if err != nil {
+                  log.Fatalf("Error listing forms: %v", err)
+                }
+                for _, form := range response.Data {
+                  fmt.Printf("%s %s: %d sign-ups, %d confirmed\n", form.Name, form.State, form.Signups, form.Confirmations)
+                }
+                if !response.Pagination.HasMore || response.Pagination.NextCursor == nil {
+                  break
+                }
+                params.After = response.Pagination.NextCursor
+              }
+            }
+
+    post:
+      summary: Create Form
+      description: |
+        Creates a sign-up form from `name`, `list_ids` and `from`, and the other
+        fields that the request names; the fields that it leaves out come from the
+        account's Branding and the first texts of the form's language. The form is
+        `off` and not published: publish it to put it online. With `opt_in`
+        `single` on a paid plan, the API key turns single opt-in on. An account
+        has at most 100 forms.
+
+        With an `Idempotency-Key`, a 2xx answer is stored for 24 hours and an
+        identical request replays the same status and semantically equivalent
+        JSON body with `Idempotent-Replayed: true`, so a retry does not repeat
+        the write. A 4xx answer is not stored: it releases the key, so a retry
+        with the same key runs again. Reusing a stored or in-progress key with a
+        different method, resolved path, or semantic JSON payload returns 422.
+      operationId: createForm
+      tags:
+        - Forms
+      parameters:
+        - name: account_id
+          in: path
+          required: true
+          description: Account ID
+          schema:
+            type: string
+            format: uuid
+        - $ref: '#/components/parameters/IdempotencyKey'
+      security:
+        - BearerAuth: ["forms:write"]
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              $ref: '#/components/schemas/CreateFormRequest'
+      responses:
+        '201':
+          description: Form created
+          headers:
+            Idempotent-Replayed:
+              $ref: '#/components/headers/IdempotentReplayed'
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/Form'
+        '400':
+          description: |
+            Invalid request body, a property that is not writable, a value of another
+            type than its property's, or a form that its checks refuse. The message
+            names every problem by its path.
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/ErrorResponse'
+              example:
+                message: 'name: Enter a name for the form.; from.email: Use an address on a verified domain of this account.'
+        '401':
+          description: |
+            Unauthorized
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/ErrorResponse'
+        '403':
+          description: |
+            Missing `forms:write` scope, or `opt_in` `single` without a paid plan (`Single opt-in is for paid plans only.`)
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/ErrorResponse'
+        '409':
+          $ref: '#/components/responses/FormWriteConflict'
+        '422':
+          $ref: '#/components/responses/IdempotencyPayloadMismatch'
+        '429':
+          description: |
+            Too many requests
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/ErrorResponse'
+        '500':
+          description: |
+            Internal server error
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/ErrorResponse'
+
+      x-code-samples:
+        - lang: go
+          label: AhaSend Go SDK
+          source: |
+            package main
+
+            import (
+              "context"
+              "fmt"
+              "log"
+              "os"
+
+              "github.com/AhaSend/ahasend-go"
+              "github.com/AhaSend/ahasend-go/api"
+              "github.com/AhaSend/ahasend-go/models/requests"
+              "github.com/google/uuid"
+            )
+
+            func main() {
+              client := api.NewAPIClient(api.WithAPIKey(os.Getenv("AHASEND_API_KEY")))
+              accountID := uuid.MustParse(os.Getenv("AHASEND_ACCOUNT_ID"))
+              ctx := context.Background()
+
+              listID := uuid.MustParse("11111111-1111-4111-8111-111111111111")
+
+              // Fields you leave nil come from your Branding and the first texts of the
+              // form's language. The new form is off until you publish it.
+              response, _, err := client.FormsAPI.CreateForm(ctx, accountID, requests.CreateFormRequest{
+                Name:    "Newsletter sign-up",
+                ListIDs: []uuid.UUID{listID},
+                From: requests.FormSenderInput{
+                  Email: ahasend.String("news@example.com"),
+                  Name:  ahasend.String("Example News"),
+                },
+                Content: &requests.FormContentInput{
+                  Heading:    ahasend.String("Get our monthly news"),
+                  PrivacyURL: ahasend.String("https://example.com/privacy"),
+                },
+              })
+              if err != nil {
+                log.Fatalf("Error creating form: %v", err)
+              }
+              fmt.Printf("Created form %s (%s)\n", response.ID, response.State)
+            }
+
+  /v2/accounts/{account_id}/forms/{form_id}:
+    get:
+      summary: Get Form
+      description: |
+        Returns a sign-up form: its draft, the link and the codes of the version
+        that a website shows, the status of its last publish, and its numbers of
+        sign-ups and confirmations.
+      operationId: getForm
+      tags:
+        - Forms
+      parameters:
+        - name: account_id
+          in: path
+          required: true
+          description: Account ID
+          schema:
+            type: string
+            format: uuid
+        - name: form_id
+          in: path
+          required: true
+          description: Form ID
+          schema:
+            type: string
+            format: uuid
+      security:
+        - BearerAuth: ["forms:read"]
+      responses:
+        '200':
+          description: The form
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/Form'
+        '400':
+          description: |
+            Invalid form ID
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/ErrorResponse'
+        '401':
+          description: |
+            Unauthorized
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/ErrorResponse'
+        '403':
+          description: |
+            Missing `forms:read` scope
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/ErrorResponse'
+        '404':
+          description: |
+            Form not found
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/ErrorResponse'
+              example:
+                message: 'form not found'
+        '429':
+          description: |
+            Too many requests
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/ErrorResponse'
+        '500':
+          description: |
+            Internal server error
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/ErrorResponse'
+      x-code-samples:
+        - lang: go
+          label: AhaSend Go SDK
+          source: |
+            package main
+
+            import (
+              "context"
+              "fmt"
+              "log"
+              "os"
+
+              "github.com/AhaSend/ahasend-go/api"
+              "github.com/google/uuid"
+            )
+
+            func main() {
+              client := api.NewAPIClient(api.WithAPIKey(os.Getenv("AHASEND_API_KEY")))
+              accountID := uuid.MustParse(os.Getenv("AHASEND_ACCOUNT_ID"))
+              ctx := context.Background()
+
+              formID := uuid.MustParse("11111111-1111-4111-8111-111111111111")
+
+              response, _, err := client.FormsAPI.GetForm(ctx, accountID, formID)
+              if err != nil {
+                log.Fatalf("Error getting form: %v", err)
+              }
+              fmt.Printf("%s is %s at %s\n", response.Name, response.State, response.URLs.Page)
+              // Publish is nil when the last publish went through.
+              if response.Publish != nil {
+                fmt.Printf("Last publish: %s: %s\n", response.Publish.Status, response.Publish.Message)
+              }
+            }
+
+    put:
+      summary: Update Form
+      description: |
+        Changes the fields of the draft that the request names. Each field of an
+        object changes on its own and an array is replaced as a whole; `null`
+        empties a text, a number, an array or a picture. A new `language` first
+        changes the texts that are still the first texts of the old language into
+        those of the new one. Visitors see the change after the next publish.
+        With `opt_in` `single` on a paid plan, the API key turns single opt-in on;
+        a form that has single opt-in keeps who turned it on.
+
+        With an `Idempotency-Key`, a 2xx answer is stored for 24 hours and an
+        identical request replays the same status and semantically equivalent
+        JSON body with `Idempotent-Replayed: true`, so a retry does not repeat
+        the write. A 4xx answer is not stored: it releases the key, so a retry
+        with the same key runs again. Reusing a stored or in-progress key with a
+        different method, resolved path, or semantic JSON payload returns 422.
+      operationId: updateForm
+      tags:
+        - Forms
+      parameters:
+        - name: account_id
+          in: path
+          required: true
+          description: Account ID
+          schema:
+            type: string
+            format: uuid
+        - name: form_id
+          in: path
+          required: true
+          description: Form ID
+          schema:
+            type: string
+            format: uuid
+        - $ref: '#/components/parameters/IdempotencyKey'
+      security:
+        - BearerAuth: ["forms:write"]
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              $ref: '#/components/schemas/UpdateFormRequest'
+      responses:
+        '200':
+          description: Form updated
+          headers:
+            Idempotent-Replayed:
+              $ref: '#/components/headers/IdempotentReplayed'
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/Form'
+        '400':
+          description: |
+            Invalid request body, a property that is not writable, a value of another
+            type than its property's, or a draft that its checks refuse. The message
+            names every problem by its path.
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/ErrorResponse'
+              example:
+                message: 'design.corners: must be a whole number'
+        '401':
+          description: |
+            Unauthorized
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/ErrorResponse'
+        '403':
+          description: |
+            Missing `forms:write` scope, or `opt_in` `single` without a paid plan (`Single opt-in is for paid plans only.`)
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/ErrorResponse'
+        '404':
+          description: |
+            Form not found
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/ErrorResponse'
+              example:
+                message: 'form not found'
+        '409':
+          $ref: '#/components/responses/FormWriteConflict'
+        '422':
+          $ref: '#/components/responses/IdempotencyPayloadMismatch'
+        '429':
+          description: |
+            Too many requests
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/ErrorResponse'
+        '500':
+          description: |
+            Internal server error
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/ErrorResponse'
+      x-code-samples:
+        - lang: go
+          label: AhaSend Go SDK
+          source: |
+            package main
+
+            import (
+              "context"
+              "fmt"
+              "log"
+              "os"
+
+              "github.com/AhaSend/ahasend-go"
+              "github.com/AhaSend/ahasend-go/api"
+              "github.com/AhaSend/ahasend-go/models/requests"
+              "github.com/google/uuid"
+            )
+
+            func main() {
+              client := api.NewAPIClient(api.WithAPIKey(os.Getenv("AHASEND_API_KEY")))
+              accountID := uuid.MustParse(os.Getenv("AHASEND_ACCOUNT_ID"))
+              ctx := context.Background()
+
+              formID := uuid.MustParse("11111111-1111-4111-8111-111111111111")
+
+              // Only the fields you set change; this request sends
+              // {"design":{"button":"#0f766e"}}. Visitors see the change after the next
+              // publish.
+              response, _, err := client.FormsAPI.UpdateForm(ctx, accountID, formID, requests.UpdateFormRequest{
+                Design: &requests.FormDesignInput{
+                  Button: ahasend.String("#0f766e"),
+                },
+              })
+              if err != nil {
+                log.Fatalf("Error updating form: %v", err)
+              }
+              fmt.Printf("Updated form %s; unpublished changes: %t\n", response.Name, response.UnpublishedChanges)
+            }
+
+    delete:
+      summary: Delete Form
+      description: |
+        Deletes a sign-up form. A form that a list uses for double opt-in can't be
+        deleted until the list changes. A sign-up of the form can still be
+        confirmed after the delete.
+      operationId: deleteForm
+      tags:
+        - Forms
+      parameters:
+        - name: account_id
+          in: path
+          required: true
+          description: Account ID
+          schema:
+            type: string
+            format: uuid
+        - name: form_id
+          in: path
+          required: true
+          description: Form ID
+          schema:
+            type: string
+            format: uuid
+      security:
+        - BearerAuth: ["forms:delete"]
+      responses:
+        '200':
+          description: Form deleted
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/SuccessResponse'
+        '400':
+          description: |
+            Invalid form ID
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/ErrorResponse'
+        '401':
+          description: |
+            Unauthorized
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/ErrorResponse'
+        '403':
+          description: |
+            Missing `forms:delete` scope
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/ErrorResponse'
+        '404':
+          description: |
+            Form not found
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/ErrorResponse'
+              example:
+                message: 'form not found'
+        '409':
+          description: |
+            A list uses the form (`Used by lists: A, B. Change those lists first.`),
+            or the form is being changed (`The form is being changed. Try again in a
+            moment.`).
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/ErrorResponse'
+              example:
+                message: 'Used by lists: Newsletter. Change those lists first.'
+        '429':
+          description: |
+            Too many requests
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/ErrorResponse'
+        '500':
+          description: |
+            Internal server error
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/ErrorResponse'
+
+      x-code-samples:
+        - lang: go
+          label: AhaSend Go SDK
+          source: |
+            package main
+
+            import (
+              "context"
+              "fmt"
+              "log"
+              "os"
+
+              "github.com/AhaSend/ahasend-go/api"
+              "github.com/google/uuid"
+            )
+
+            func main() {
+              client := api.NewAPIClient(api.WithAPIKey(os.Getenv("AHASEND_API_KEY")))
+              accountID := uuid.MustParse(os.Getenv("AHASEND_ACCOUNT_ID"))
+              ctx := context.Background()
+
+              formID := uuid.MustParse("11111111-1111-4111-8111-111111111111")
+
+              // A form that a list uses for double opt-in can't be deleted until the
+              // list changes.
+              response, _, err := client.FormsAPI.DeleteForm(ctx, accountID, formID)
+              if err != nil {
+                log.Fatalf("Error deleting form: %v", err)
+              }
+              fmt.Println(response.Message)
+            }
+
+  /v2/accounts/{account_id}/forms/{form_id}/publish:
+    post:
+      summary: Publish Form
+      description: |
+        Puts the draft online. When the form needs no content check, such as after
+        a change of a color only, it goes online at once. Otherwise an automated
+        check reads it first: the answer then shows `publish.status`
+        `publishing`, and the form goes online when it passes. No webhook marks the
+        end of the check; read the form again to see it. A publish refuses a form
+        that an admin blocked, and needs the key of the unsubscribe links.
+
+        With an `Idempotency-Key`, a 2xx answer is stored for 24 hours and an
+        identical request replays the same status and semantically equivalent
+        JSON body with `Idempotent-Replayed: true`, so a retry does not repeat
+        the write. A 4xx answer is not stored: it releases the key, so a retry
+        with the same key runs again. Reusing a stored or in-progress key with a
+        different method, resolved path, or semantic JSON payload returns 422.
+      operationId: publishForm
+      tags:
+        - Forms
+      parameters:
+        - name: account_id
+          in: path
+          required: true
+          description: Account ID
+          schema:
+            type: string
+            format: uuid
+        - name: form_id
+          in: path
+          required: true
+          description: Form ID
+          schema:
+            type: string
+            format: uuid
+        - $ref: '#/components/parameters/IdempotencyKey'
+      security:
+        - BearerAuth: ["forms:write"]
+      responses:
+        '200':
+          description: The form
+          headers:
+            Idempotent-Replayed:
+              $ref: '#/components/headers/IdempotentReplayed'
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/Form'
+        '400':
+          description: |
+            Invalid form ID, or a draft that the checks of a publish refuse, such as
+            one without a privacy link. The message names every problem by its path.
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/ErrorResponse'
+              example:
+                message: 'content.privacy_url: Add the link to your privacy policy to publish the form.'
+        '401':
+          description: |
+            Unauthorized
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/ErrorResponse'
+        '403':
+          description: |
+            Missing `forms:write` scope
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/ErrorResponse'
+        '404':
+          description: |
+            Form not found
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/ErrorResponse'
+              example:
+                message: 'form not found'
+        '409':
+          $ref: '#/components/responses/FormWriteConflict'
+        '422':
+          $ref: '#/components/responses/IdempotencyPayloadMismatch'
+        '429':
+          description: |
+            Too many requests
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/ErrorResponse'
+        '500':
+          description: |
+            Internal server error
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/ErrorResponse'
+
+      x-code-samples:
+        - lang: go
+          label: AhaSend Go SDK
+          source: |
+            package main
+
+            import (
+              "context"
+              "fmt"
+              "log"
+              "os"
+
+              "github.com/AhaSend/ahasend-go/api"
+              "github.com/AhaSend/ahasend-go/models/common"
+              "github.com/google/uuid"
+            )
+
+            func main() {
+              client := api.NewAPIClient(api.WithAPIKey(os.Getenv("AHASEND_API_KEY")))
+              accountID := uuid.MustParse(os.Getenv("AHASEND_ACCOUNT_ID"))
+              ctx := context.Background()
+
+              formID := uuid.MustParse("11111111-1111-4111-8111-111111111111")
+
+              response, _, err := client.FormsAPI.PublishForm(ctx, accountID, formID)
+              if err != nil {
+                log.Fatalf("Error publishing form: %v", err)
+              }
+              // A form that needs a content check goes online when it passes. Call
+              // GetForm later to see the result.
+              if response.Publish != nil && response.Publish.Status == common.FormPublishStatusPublishing {
+                fmt.Println("The form goes online when it passes the content check")
+                return
+              }
+              fmt.Printf("The form is %s at %s\n", response.State, response.URLs.Page)
+            }
+
+  /v2/accounts/{account_id}/forms/{form_id}/turn-on:
+    post:
+      summary: Turn On Form
+      description: |
+        Makes a published form `live` again, with its published version. A form
+        that was never published, or that an admin blocked, can't be turned on.
+
+        With an `Idempotency-Key`, a 2xx answer is stored for 24 hours and an
+        identical request replays the same status and semantically equivalent
+        JSON body with `Idempotent-Replayed: true`, so a retry does not repeat
+        the write. A 4xx answer is not stored: it releases the key, so a retry
+        with the same key runs again. Reusing a stored or in-progress key with a
+        different method, resolved path, or semantic JSON payload returns 422.
+      operationId: turnOnForm
+      tags:
+        - Forms
+      parameters:
+        - name: account_id
+          in: path
+          required: true
+          description: Account ID
+          schema:
+            type: string
+            format: uuid
+        - name: form_id
+          in: path
+          required: true
+          description: Form ID
+          schema:
+            type: string
+            format: uuid
+        - $ref: '#/components/parameters/IdempotencyKey'
+      security:
+        - BearerAuth: ["forms:write"]
+      responses:
+        '200':
+          description: The form
+          headers:
+            Idempotent-Replayed:
+              $ref: '#/components/headers/IdempotentReplayed'
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/Form'
+        '400':
+          description: |
+            Invalid form ID, or a published version that the checks of a publish
+            refuse. The message names every problem of the published version by
+            its path; fix the draft and publish it again.
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/ErrorResponse'
+              example:
+                message: 'The published version has a problem: list_ids[0]: This list does not exist. Fix it in the draft and publish again.'
+        '401':
+          description: |
+            Unauthorized
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/ErrorResponse'
+        '403':
+          description: |
+            Missing `forms:write` scope
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/ErrorResponse'
+        '404':
+          description: |
+            Form not found
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/ErrorResponse'
+              example:
+                message: 'form not found'
+        '409':
+          $ref: '#/components/responses/FormWriteConflict'
+        '422':
+          $ref: '#/components/responses/IdempotencyPayloadMismatch'
+        '429':
+          description: |
+            Too many requests
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/ErrorResponse'
+        '500':
+          description: |
+            Internal server error
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/ErrorResponse'
+
+      x-code-samples:
+        - lang: go
+          label: AhaSend Go SDK
+          source: |
+            package main
+
+            import (
+              "context"
+              "fmt"
+              "log"
+              "os"
+
+              "github.com/AhaSend/ahasend-go/api"
+              "github.com/google/uuid"
+            )
+
+            func main() {
+              client := api.NewAPIClient(api.WithAPIKey(os.Getenv("AHASEND_API_KEY")))
+              accountID := uuid.MustParse(os.Getenv("AHASEND_ACCOUNT_ID"))
+              ctx := context.Background()
+
+              formID := uuid.MustParse("11111111-1111-4111-8111-111111111111")
+
+              // The form shows its published version again.
+              response, _, err := client.FormsAPI.TurnOnForm(ctx, accountID, formID)
+              if err != nil {
+                log.Fatalf("Error turning the form on: %v", err)
+              }
+              fmt.Printf("%s is %s\n", response.Name, response.State)
+            }
+
+  /v2/accounts/{account_id}/forms/{form_id}/turn-off:
+    post:
+      summary: Turn Off Form
+      description: |
+        Turns a form `off`: its page and its embed say that sign-ups are closed. A
+        form that a list uses for double opt-in can't be turned off until the list
+        changes.
+
+        With an `Idempotency-Key`, a 2xx answer is stored for 24 hours and an
+        identical request replays the same status and semantically equivalent
+        JSON body with `Idempotent-Replayed: true`, so a retry does not repeat
+        the write. A 4xx answer is not stored: it releases the key, so a retry
+        with the same key runs again. Reusing a stored or in-progress key with a
+        different method, resolved path, or semantic JSON payload returns 422.
+      operationId: turnOffForm
+      tags:
+        - Forms
+      parameters:
+        - name: account_id
+          in: path
+          required: true
+          description: Account ID
+          schema:
+            type: string
+            format: uuid
+        - name: form_id
+          in: path
+          required: true
+          description: Form ID
+          schema:
+            type: string
+            format: uuid
+        - $ref: '#/components/parameters/IdempotencyKey'
+      security:
+        - BearerAuth: ["forms:write"]
+      responses:
+        '200':
+          description: The form
+          headers:
+            Idempotent-Replayed:
+              $ref: '#/components/headers/IdempotentReplayed'
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/Form'
+        '400':
+          description: |
+            Invalid form ID
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/ErrorResponse'
+        '401':
+          description: |
+            Unauthorized
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/ErrorResponse'
+        '403':
+          description: |
+            Missing `forms:write` scope
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/ErrorResponse'
+        '404':
+          description: |
+            Form not found
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/ErrorResponse'
+              example:
+                message: 'form not found'
+        '409':
+          $ref: '#/components/responses/FormWriteConflict'
+        '422':
+          $ref: '#/components/responses/IdempotencyPayloadMismatch'
+        '429':
+          description: |
+            Too many requests
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/ErrorResponse'
+        '500':
+          description: |
+            Internal server error
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/ErrorResponse'
+
+
+      x-code-samples:
+        - lang: go
+          label: AhaSend Go SDK
+          source: |
+            package main
+
+            import (
+              "context"
+              "fmt"
+              "log"
+              "os"
+
+              "github.com/AhaSend/ahasend-go/api"
+              "github.com/google/uuid"
+            )
+
+            func main() {
+              client := api.NewAPIClient(api.WithAPIKey(os.Getenv("AHASEND_API_KEY")))
+              accountID := uuid.MustParse(os.Getenv("AHASEND_ACCOUNT_ID"))
+              ctx := context.Background()
+
+              formID := uuid.MustParse("11111111-1111-4111-8111-111111111111")
+
+              // The form's page and embed say that sign-ups are closed.
+              response, _, err := client.FormsAPI.TurnOffForm(ctx, accountID, formID)
+              if err != nil {
+                log.Fatalf("Error turning the form off: %v", err)
+              }
+              fmt.Printf("%s is %s\n", response.Name, response.State)
+            }
+
   /v2/accounts/{account_id}/segments:
     get:
       summary: List Segments
@@ -20731,6 +23389,21 @@ paths:
               fmt.Printf("Stored event %s of contact %s (dispatched: %t)\n", response.ID, response.ContactID, response.Dispatched)
             }
 
+        - lang: javascript
+          label: Node.js 22+ (AhaSend SDK)
+          source: |
+            import { AhaSendClient } from "@ahasend/sdk";
+
+            const client = AhaSendClient.fromEnv();
+            // The SDK sends a fresh Idempotency-Key automatically and reuses it on its own retries.
+            // An email that the account does not have makes the contact.
+            const receipt = await client.events.send({
+              event: "order.created",
+              email: "person@example.com",
+              data: { order_id: "A-1001", total: 49.9 },
+            });
+            console.log("Event sent.", { id: receipt.id, dispatched: receipt.dispatched });
+
     get:
       summary: List Events
       description: |
@@ -20900,6 +23573,19 @@ paths:
               }
             }
 
+        - lang: javascript
+          label: Node.js 22+ (AhaSend SDK)
+          source: |
+            import { AhaSendClient } from "@ahasend/sdk";
+
+            const client = AhaSendClient.fromEnv();
+            const page = await client.events.list({
+              email: "User+Tag@Example.COM",
+              event: "order.created",
+              limit: 20,
+            });
+            console.log("Events listed.", { count: page.data.length });
+
   /v2/accounts/{account_id}/events/batch:
     post:
       summary: Send Events in a Batch
@@ -21059,6 +23745,27 @@ paths:
               }
             }
 
+        - lang: javascript
+          label: Node.js 22+ (AhaSend SDK)
+          source: |
+            import { AhaSendClient } from "@ahasend/sdk";
+
+            const client = AhaSendClient.fromEnv();
+            // The SDK sends a fresh Idempotency-Key automatically and reuses it on its own retries.
+            // Each event is checked alone, and a refused event does not stop the others.
+            const result = await client.events.sendBatch({
+              data: [
+                { event: "order.created", email: "person@example.com", data: { order_id: "A-1001" } },
+                {
+                  event: "order.created",
+                  external_id: "crm-1042",
+                  email: "customer@example.com",
+                  data: { order_id: "A-1002" },
+                },
+              ],
+            });
+            console.log("Event batch sent.", { stored: result.stored, failed: result.failed });
+
   /v2/accounts/{account_id}/events/names:
     get:
       summary: List Event Names
@@ -21153,6 +23860,15 @@ paths:
                 fmt.Printf("%s (last event: %s)\n", name.Name, lastEvent)
               }
             }
+
+        - lang: javascript
+          label: Node.js 22+ (AhaSend SDK)
+          source: |
+            import { AhaSendClient } from "@ahasend/sdk";
+
+            const client = AhaSendClient.fromEnv();
+            const names = await client.events.names.list();
+            console.log("Event names listed.", { count: names.data.length });
 
   /v2/accounts/{account_id}/events/names/{name}:
     get:
@@ -21258,6 +23974,15 @@ paths:
                 fmt.Printf("%s: %s\n", field, fieldType)
               }
             }
+
+        - lang: javascript
+          label: Node.js 22+ (AhaSend SDK)
+          source: |
+            import { AhaSendClient } from "@ahasend/sdk";
+
+            const client = AhaSendClient.fromEnv();
+            const eventName = await client.events.names.get("order.created");
+            console.log("Event name found.", { name: eventName.name, lastEventOn: eventName.last_event_on });
 
     put:
       summary: Save Event Name
@@ -21397,6 +24122,18 @@ paths:
               }
             }
 
+        - lang: javascript
+          label: Node.js 22+ (AhaSend SDK)
+          source: |
+            import { AhaSendClient } from "@ahasend/sdk";
+
+            const client = AhaSendClient.fromEnv();
+            // The types replace all the types that the name had, for the events that come after the save.
+            const eventName = await client.events.names.save("order.created", {
+              fields: { order_id: "string", total: "number", gift: "boolean", delivery_date: "date" },
+            });
+            console.log("Event name saved.", { name: eventName.name });
+
     delete:
       summary: Delete Event Name
       description: |
@@ -21519,6 +24256,16 @@ paths:
               fmt.Println(response.Message)
             }
 
+        - lang: javascript
+          label: Node.js 22+ (AhaSend SDK)
+          source: |
+            import { AhaSendClient } from "@ahasend/sdk";
+
+            const client = AhaSendClient.fromEnv();
+            // Only a name without the day of a last event can be deleted.
+            const result = await client.events.names.delete("order.created");
+            console.log("Event name deleted.", { message: result.message });
+
   # Automations endpoints
   /v2/accounts/{account_id}/automations:
     get:
@@ -21627,6 +24374,15 @@ paths:
                 fmt.Printf("%s %s (revision %d)\n", automation.Name, automation.State, automation.Revision)
               }
             }
+
+        - lang: javascript
+          label: Node.js 22+ (AhaSend SDK)
+          source: |
+            import { AhaSendClient } from "@ahasend/sdk";
+
+            const client = AhaSendClient.fromEnv();
+            const page = await client.automations.list({ limit: 20 });
+            console.log("Automations listed.", { count: page.data.length });
 
     post:
       summary: Create Automation
@@ -21849,6 +24605,89 @@ paths:
               }
             }
 
+        - lang: javascript
+          label: Node.js 22+ (AhaSend SDK)
+          source: |
+            import { AhaSendClient } from "@ahasend/sdk";
+
+            const client = AhaSendClient.fromEnv();
+            // The SDK sends a fresh Idempotency-Key automatically and reuses it on its own retries.
+            // A draft can be unfinished: problems names what a publish would refuse.
+            const automation = await client.automations.create({
+              name: "Order follow-up",
+              type: "transactional",
+              timezone: "Europe/Berlin",
+              definition: {
+                schema_version: 1,
+                triggers: [
+                  {
+                    type: "event",
+                    event: "order.created",
+                    filter: {
+                      match: "all",
+                      conditions: [{ field: "event.data.total", op: "greater", value: 50 }],
+                    },
+                  },
+                ],
+                entry: { mode: "every_time", key: "trigger.data.order_id" },
+                exit_on: [{ type: "event", event: "order.cancelled" }],
+                start: "confirm",
+                steps: [
+                  {
+                    id: "confirm",
+                    name: "Confirmation",
+                    type: "send_email",
+                    config: {
+                      template_id: "00000000-0000-4000-8000-000000000009",
+                      domain_id: "00000000-0000-4000-8000-000000000020",
+                      from: "orders",
+                      from_name: "Example Shop",
+                      subject: "Thanks for your order",
+                    },
+                    next: { default: "wait" },
+                  },
+                  { id: "wait", type: "delay", config: { duration: "3d" }, next: { default: "delivered" } },
+                  {
+                    id: "delivered",
+                    type: "wait_for_event",
+                    config: {
+                      event: "order.delivered",
+                      timeout: "7d",
+                      filter: {
+                        match: "all",
+                        conditions: [
+                          {
+                            field: "event.data.order_id",
+                            op: "equal",
+                            value: { path: "trigger.data.order_id" },
+                          },
+                        ],
+                      },
+                    },
+                    next: { received: "tag", timeout: "late" },
+                  },
+                  {
+                    id: "tag",
+                    type: "update_contact",
+                    config: { fields: { "attributes.last_order_id": { path: "trigger.data.order_id" } } },
+                    next: { default: "done" },
+                  },
+                  {
+                    id: "late",
+                    type: "add_to_list",
+                    config: { list_id: "00000000-0000-4000-8000-000000000010" },
+                    next: { default: "done" },
+                  },
+                  { id: "done", type: "exit", config: { reason: "Order followed up" } },
+                ],
+              },
+            });
+            console.log("Automation created.", {
+              id: automation.id,
+              state: automation.state,
+              problemsTotal: automation.problems_total,
+            });
+
   /v2/accounts/{account_id}/automations/preview:
     post:
       summary: Preview Automation
@@ -22012,6 +24851,23 @@ paths:
               }
             }
 
+        - lang: javascript
+          label: Node.js 22+ (AhaSend SDK)
+          source: |
+            import { AhaSendClient } from "@ahasend/sdk";
+
+            const client = AhaSendClient.fromEnv();
+            // Nothing is saved. A count is null when the events cannot be read within 15 seconds.
+            const preview = await client.automations.preview({
+              type: "transactional",
+              definition: {
+                schema_version: 1,
+                triggers: [{ type: "event", event: "order.created" }],
+                entry: { mode: "every_time" },
+              },
+            });
+            console.log("Automation previewed.", { triggers: preview.triggers.length });
+
   /v2/accounts/{account_id}/automations/simulate:
     post:
       summary: Simulate Automation
@@ -22173,6 +25029,30 @@ paths:
               }
             }
 
+        - lang: javascript
+          label: Node.js 22+ (AhaSend SDK)
+          source: |
+            import { AhaSendClient } from "@ahasend/sdk";
+
+            const client = AhaSendClient.fromEnv();
+            // Nothing is stored, sent or changed, and the clock jumps over each wait.
+            const simulation = await client.automations.simulate({
+              type: "transactional",
+              definition: {
+                schema_version: 1,
+                triggers: [{ type: "event", event: "order.created" }],
+                entry: { mode: "once" },
+                start: "wait",
+                steps: [{ id: "wait", type: "delay", config: { duration: "3d" } }],
+              },
+              email: "User+Tag@Example.COM",
+              data: { order_id: "A-1001" },
+            });
+            console.log("Automation simulated.", {
+              status: simulation.status,
+              steps: simulation.steps.length,
+            });
+
   /v2/accounts/{account_id}/automations/{automation_id}:
     get:
       summary: Get Automation
@@ -22281,6 +25161,16 @@ paths:
                 fmt.Printf("Problem at %s: %s\n", problem.Path, problem.Message)
               }
             }
+
+        - lang: javascript
+          label: Node.js 22+ (AhaSend SDK)
+          source: |
+            import { AhaSendClient } from "@ahasend/sdk";
+
+            const client = AhaSendClient.fromEnv();
+            const automationId = "00000000-0000-4000-8000-000000000017";
+            const automation = await client.automations.get(automationId);
+            console.log("Automation found.", { state: automation.state, revision: automation.revision });
 
     put:
       summary: Update Automation
@@ -22466,6 +25356,21 @@ paths:
               fmt.Printf("Revision %d, %d problems\n", response.Revision, problems)
             }
 
+        - lang: javascript
+          label: Node.js 22+ (AhaSend SDK)
+          source: |
+            import { AhaSendClient } from "@ahasend/sdk";
+
+            const client = AhaSendClient.fromEnv();
+            const automationId = "00000000-0000-4000-8000-000000000017";
+            // The update answers 412 and changes nothing when another save came after the read of revision 3.
+            const automation = await client.automations.update(
+              automationId,
+              { name: "Order follow-up v2" },
+              { ifRevision: 3 },
+            );
+            console.log("Automation updated.", { id: automation.id, revision: automation.revision });
+
     delete:
       summary: Delete Automation
       description: |
@@ -22579,6 +25484,17 @@ paths:
               }
               fmt.Println(response.Message)
             }
+
+        - lang: javascript
+          label: Node.js 22+ (AhaSend SDK)
+          source: |
+            import { AhaSendClient } from "@ahasend/sdk";
+
+            const client = AhaSendClient.fromEnv();
+            const automationId = "00000000-0000-4000-8000-000000000017";
+            // An automation with live runs cannot be deleted: cancel its runs, or wait for them to end, first.
+            const result = await client.automations.delete(automationId);
+            console.log("Automation deleted.", { message: result.message });
 
   /v2/accounts/{account_id}/automations/{automation_id}/publish:
     post:
@@ -22738,6 +25654,17 @@ paths:
               fmt.Println("published")
             }
 
+        - lang: javascript
+          label: Node.js 22+ (AhaSend SDK)
+          source: |
+            import { AhaSendClient } from "@ahasend/sdk";
+
+            const client = AhaSendClient.fromEnv();
+            const automationId = "00000000-0000-4000-8000-000000000017";
+            // A draft that waits for the content checks of its emails is validating until they pass.
+            const automation = await client.automations.publish(automationId, { ifRevision: 4 });
+            console.log("Automation published.", { state: automation.state, revision: automation.revision });
+
   /v2/accounts/{account_id}/automations/{automation_id}/pause:
     post:
       summary: Pause Automation
@@ -22852,6 +25779,17 @@ paths:
               }
               fmt.Println(response.State)
             }
+
+        - lang: javascript
+          label: Node.js 22+ (AhaSend SDK)
+          source: |
+            import { AhaSendClient } from "@ahasend/sdk";
+
+            const client = AhaSendClient.fromEnv();
+            const automationId = "00000000-0000-4000-8000-000000000017";
+            // No run starts, and each live run holds in its step until a resume.
+            const automation = await client.automations.pause(automationId);
+            console.log("Automation paused.", { state: automation.state });
 
   /v2/accounts/{account_id}/automations/{automation_id}/resume:
     post:
@@ -22968,6 +25906,16 @@ paths:
               fmt.Println(response.State)
             }
 
+        - lang: javascript
+          label: Node.js 22+ (AhaSend SDK)
+          source: |
+            import { AhaSendClient } from "@ahasend/sdk";
+
+            const client = AhaSendClient.fromEnv();
+            const automationId = "00000000-0000-4000-8000-000000000017";
+            const automation = await client.automations.resume(automationId);
+            console.log("Automation resumed.", { state: automation.state });
+
   /v2/accounts/{account_id}/automations/{automation_id}/stop:
     post:
       summary: Stop Automation
@@ -23082,6 +26030,17 @@ paths:
               fmt.Println(response.State)
             }
 
+        - lang: javascript
+          label: Node.js 22+ (AhaSend SDK)
+          source: |
+            import { AhaSendClient } from "@ahasend/sdk";
+
+            const client = AhaSendClient.fromEnv();
+            const automationId = "00000000-0000-4000-8000-000000000017";
+            // No run starts, and the live runs go on to their end.
+            const automation = await client.automations.stop(automationId);
+            console.log("Automation stopped.", { state: automation.state });
+
   /v2/accounts/{account_id}/automations/{automation_id}/cancel-runs:
     post:
       summary: Cancel Automation Runs
@@ -23194,6 +26153,17 @@ paths:
               }
               fmt.Println(response.Message)
             }
+
+        - lang: javascript
+          label: Node.js 22+ (AhaSend SDK)
+          source: |
+            import { AhaSendClient } from "@ahasend/sdk";
+
+            const client = AhaSendClient.fromEnv();
+            const automationId = "00000000-0000-4000-8000-000000000017";
+            // The live runs, test runs included, end shortly after the answer.
+            const result = await client.automations.cancelRuns(automationId);
+            console.log("Automation runs are being cancelled.", { message: result.message });
 
   /v2/accounts/{account_id}/automations/{automation_id}/versions:
     get:
@@ -23325,6 +26295,16 @@ paths:
                 fmt.Printf("Version %d %s (%s)\n", version.Number, version.Status, publishedAt)
               }
             }
+
+        - lang: javascript
+          label: Node.js 22+ (AhaSend SDK)
+          source: |
+            import { AhaSendClient } from "@ahasend/sdk";
+
+            const client = AhaSendClient.fromEnv();
+            const automationId = "00000000-0000-4000-8000-000000000017";
+            const page = await client.automations.versions.list(automationId, { limit: 10 });
+            console.log("Automation versions listed.", { count: page.data.length });
 
   /v2/accounts/{account_id}/automations/{automation_id}/statistics:
     get:
@@ -23490,6 +26470,19 @@ paths:
                 }
               }
             }
+
+        - lang: javascript
+          label: Node.js 22+ (AhaSend SDK)
+          source: |
+            import { AhaSendClient } from "@ahasend/sdk";
+
+            const client = AhaSendClient.fromEnv();
+            const automationId = "00000000-0000-4000-8000-000000000017";
+            const stats = await client.automations.getStats(automationId, {
+              from_time: "2026-01-01T00:00:00Z",
+              to_time: "2026-02-01T00:00:00Z",
+            });
+            console.log("Automation statistics read.", { steps: stats.steps.length });
 
   /v2/accounts/{account_id}/automations/{automation_id}/test:
     post:
@@ -23680,6 +26673,23 @@ paths:
               fmt.Printf("Test run %s %s at step %s\n", response.ID, response.Status, response.StepID)
             }
 
+        - lang: javascript
+          label: Node.js 22+ (AhaSend SDK)
+          source: |
+            import { AhaSendClient } from "@ahasend/sdk";
+
+            const client = AhaSendClient.fromEnv();
+            // The SDK sends a fresh Idempotency-Key automatically and reuses it on its own retries.
+            // A test run acts for real on its contact; with sandbox, its emails are not delivered.
+            const automationId = "00000000-0000-4000-8000-000000000017";
+            const run = await client.automations.test(automationId, {
+              version: "draft",
+              email: "User+Tag@Example.COM",
+              data: { order_id: "A-1001", total: 49.9 },
+              sandbox: true,
+            });
+            console.log("Test run started.", { id: run.id, status: run.status });
+
   /v2/accounts/{account_id}/automations/{automation_id}/runs:
     get:
       summary: List Automation Runs
@@ -23818,6 +26828,16 @@ paths:
               }
             }
 
+        - lang: javascript
+          label: Node.js 22+ (AhaSend SDK)
+          source: |
+            import { AhaSendClient } from "@ahasend/sdk";
+
+            const client = AhaSendClient.fromEnv();
+            const automationId = "00000000-0000-4000-8000-000000000017";
+            const page = await client.automations.runs.list(automationId, { status: "active", limit: 20 });
+            console.log("Automation runs listed.", { count: page.data.length });
+
   /v2/accounts/{account_id}/automations/{automation_id}/runs/{run_id}:
     get:
       summary: Get Automation Run
@@ -23936,6 +26956,21 @@ paths:
               }
             }
 
+        - lang: javascript
+          label: Node.js 22+ (AhaSend SDK)
+          source: |
+            import { AhaSendClient } from "@ahasend/sdk";
+
+            const client = AhaSendClient.fromEnv();
+            const automationId = "00000000-0000-4000-8000-000000000017";
+            const runId = "00000000-0000-4000-8000-000000000018";
+            const run = await client.automations.runs.get(automationId, runId);
+            console.log("Automation run found.", {
+              status: run.status,
+              stepId: run.step_id,
+              visits: run.visits.length,
+            });
+
   /v2/accounts/{account_id}/automations/{automation_id}/runs/{run_id}/cancel:
     post:
       summary: Cancel Automation Run
@@ -24052,6 +27087,17 @@ paths:
               }
               fmt.Println(response.Message)
             }
+
+        - lang: javascript
+          label: Node.js 22+ (AhaSend SDK)
+          source: |
+            import { AhaSendClient } from "@ahasend/sdk";
+
+            const client = AhaSendClient.fromEnv();
+            const automationId = "00000000-0000-4000-8000-000000000017";
+            const runId = "00000000-0000-4000-8000-000000000018";
+            const result = await client.automations.runs.cancel(automationId, runId);
+            console.log("Automation run cancelled.", { message: result.message });
 
   /v2/accounts/{account_id}/automations/{automation_id}/runs/{run_id}/skip-wait:
     post:
@@ -24190,6 +27236,18 @@ paths:
               }
               fmt.Println(response.Message)
             }
+
+        - lang: javascript
+          label: Node.js 22+ (AhaSend SDK)
+          source: |
+            import { AhaSendClient } from "@ahasend/sdk";
+
+            const client = AhaSendClient.fromEnv();
+            const automationId = "00000000-0000-4000-8000-000000000017";
+            const runId = "00000000-0000-4000-8000-000000000018";
+            // Name the step that the test run waits in, so that a repeated request changes nothing.
+            const result = await client.automations.runs.skipWait(automationId, runId, { step_id: "wait" });
+            console.log("Test run wait skipped.", { message: result.message });
 
   /v2/accounts/{account_id}/automations/{automation_id}/runs/{run_id}/event:
     post:
@@ -24338,6 +27396,21 @@ paths:
               fmt.Println(response.Message)
             }
 
+        - lang: javascript
+          label: Node.js 22+ (AhaSend SDK)
+          source: |
+            import { AhaSendClient } from "@ahasend/sdk";
+
+            const client = AhaSendClient.fromEnv();
+            const automationId = "00000000-0000-4000-8000-000000000017";
+            const runId = "00000000-0000-4000-8000-000000000018";
+            // The event is for this test run alone; it is not stored.
+            const result = await client.automations.runs.sendEvent(automationId, runId, {
+              step_id: "delivered",
+              data: { order_id: "A-1001" },
+            });
+            console.log("Test run event sent.", { message: result.message });
+
   /v2/accounts/{account_id}/contacts/{id_or_email}/automation-runs:
     get:
       summary: List a Contact's Automation Runs
@@ -24468,6 +27541,15 @@ paths:
                 fmt.Printf("Automation %s: %s\n", run.AutomationID, run.Status)
               }
             }
+
+        - lang: javascript
+          label: Node.js 22+ (AhaSend SDK)
+          source: |
+            import { AhaSendClient } from "@ahasend/sdk";
+
+            const client = AhaSendClient.fromEnv();
+            const page = await client.contacts.automationRuns.list("User+Tag@Example.COM", { limit: 20 });
+            console.log("Contact automation runs listed.", { count: page.data.length });
 
   # Suppressions endpoints
   /v2/accounts/{account_id}/suppressions:
@@ -27432,8 +30514,12 @@ tags:
     description: Create, change, read, duplicate, delete, test and send the account's marketing campaigns, and read their stats and recipients
   - name: Lists
     description: Manage contact lists and the contacts on them
+  - name: Consent Records
+    description: Read the proof that people agreed to get email
   - name: Segments
     description: Manage segments, the saved rules that keep a set of contacts up to date, and read their members
+  - name: Forms
+    description: Create, change, publish, turn on and off, and delete sign-up forms, and read their links, codes and numbers
   - name: Events
     description: Send the custom events of contacts, read the stored events, and read, save and delete the account's event names with the types of their fields
   - name: Automations

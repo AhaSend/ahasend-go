@@ -75,6 +75,13 @@ CreateList Create List
 
 # Creates one list with no members
 
+A list has single opt-in unless the request names OptIn double with the
+live sign-up form in FormID. A FormID that names a form that is not live is
+refused with a 409; the message says what to do: turn the form on, publish
+it first, or change it after a failed content check. That 409 is not stored
+for the idempotency key, so a retry with the same key runs again once the
+form is live.
+
 	@param ctx context.Context - for authentication, logging, cancellation, deadlines, tracing, etc. Passed from http.Request or context.Background().
 	@param accountId Account ID
 	@param request CreateListRequest - the list to create
@@ -141,6 +148,10 @@ UpdateList Update List
 
 # Partially updates one account-scoped list
 
+Returns 409 when the request changes OptIn or FormID to a form that is not
+live; the message says what to do: turn the form on, publish it first, or
+change it after a failed content check.
+
 	@param ctx context.Context - for authentication, logging, cancellation, deadlines, tracing, etc. Passed from http.Request or context.Background().
 	@param accountId Account ID
 	@param listId List ID
@@ -179,8 +190,9 @@ DeleteList Delete List
 # Soft-deletes one account-scoped list and keeps its memberships
 
 Returns 409 while a campaign that still needs the list references it, as an
-included or an excluded list, or while a live segment or an automation
-refers to it. The refusal for segments or automations names them.
+included or an excluded list, or while a live segment, an automation or a
+sign-up form refers to it. The refusal for segments, automations or forms
+names them.
 
 	@param ctx context.Context - for authentication, logging, cancellation, deadlines, tracing, etc. Passed from http.Request or context.Background().
 	@param accountId Account ID
@@ -283,8 +295,20 @@ BatchAddListContacts Batch Add Contacts to a List
 
 # Synchronously adds up to 1,000 existing contacts to one list
 
-Existing memberships are reported already_member and left unchanged. The
-response is 200 even when entries fail; check Failed and each outcome.
+Existing memberships are reported already_member and left unchanged. A
+membership this call creates gets the SubscriptionStatus of its entry, or,
+when the entry names none, confirmed on a single opt-in list. On a double
+opt-in list, an entry with a nil or unconfirmed status can send a
+confirmation email; "Lists" in the README gives the rules, and each result's
+ConfirmationEmail says whether it does. The response is 200 even when
+entries fail; check Failed and each outcome.
+
+On a double opt-in list whose form is off, or whose form's sender has lost
+its domain or is on a domain that is not verified, a request that would send
+an email is refused whole with a 409. That 409 is not stored for the
+idempotency key, so the same request with the same key runs again once the
+form can send. An identical keyed request after a success replays the answer
+and sends no second email.
 
 	@param ctx context.Context - for authentication, logging, cancellation, deadlines, tracing, etc. Passed from http.Request or context.Background().
 	@param accountId Account ID
@@ -323,15 +347,25 @@ UpsertListContact Add or Update a List Contact
 
 # Adds one existing contact to one list, or updates its membership
 
-Returns 409 when the membership is complained, which cannot be changed.
+A membership this call creates gets the status that the request names, or,
+when it names none, confirmed on a single opt-in list. On a double opt-in
+list, a nil or unconfirmed status can send a confirmation email; "Lists" in
+the README gives the rules. The answer says whether the request sends the
+email, and names the consent record of the request's Consent.
+
+Returns 409 when the membership is complained, which cannot be changed. It
+also returns 409, and changes nothing, on a double opt-in list whose form is
+off, or whose form's sender has lost its domain or is on a domain that is
+not verified, when the request would send the confirmation email, and for a
+Consent for a contact who unsubscribed from everything.
 
 	@param ctx context.Context - for authentication, logging, cancellation, deadlines, tracing, etc. Passed from http.Request or context.Background().
 	@param accountId Account ID
 	@param listId List ID
 	@param idOrEmail Contact UUID or raw email address
-	@param request UpsertListContactRequest - the membership status to write, if any
+	@param request UpsertListContactRequest - the membership status to write, if any, and your own proof of consent
 	@param opts ...RequestOption - optional request options (timeout, retry, headers, etc.)
-	@return ListContact, *http.Response, error
+	@return ListContactAddResult, *http.Response, error
 */
 func (a *ListsAPIService) UpsertListContact(
 	ctx context.Context,
@@ -340,8 +374,8 @@ func (a *ListsAPIService) UpsertListContact(
 	idOrEmail string,
 	request requests.UpsertListContactRequest,
 	opts ...RequestOption,
-) (*responses.ListContact, *http.Response, error) {
-	var result responses.ListContact
+) (*responses.ListContactAddResult, *http.Response, error) {
+	var result responses.ListContactAddResult
 
 	config := RequestConfig{
 		Method:       http.MethodPut,

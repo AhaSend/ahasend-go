@@ -61,7 +61,8 @@ DeleteDomain Delete Domain
 
 # Deletes a domain
 
-Returns 409 while automations use the domain, and the message names them.
+Returns 409 while automations or sign-up forms use the domain, and the
+message names them.
 
 	@param ctx context.Context - for authentication, logging, cancellation, deadlines, tracing, etc. Passed from http.Request or context.Background().
 	@param accountId Account ID

@@ -45,20 +45,23 @@ func (r CreateContactRequest) Validate() error {
 }
 
 // UpdateContactRequest represents a partial update to a contact. A nil field
-// is omitted and leaves the stored value unchanged; a pointer to "" clears a
-// string field, and Unsubscribed set to false resubscribes the contact. A nil
-// attribute value removes that attribute from the contact. Language takes the
-// values of CreateContactRequest.Language.
+// is omitted and leaves the stored value unchanged, apart from StatusReason;
+// a pointer to "" clears a string field, and Unsubscribed set to false
+// resubscribes the contact. A nil attribute value removes that attribute from
+// the contact. Language takes the values of CreateContactRequest.Language.
 type UpdateContactRequest struct {
 	Email *string `json:"email,omitempty"`
 	// ExternalID is your own ID for the contact, unique in the account, at
 	// most 255 characters. Nil leaves it as it is, and a pointer to ""
 	// removes it. An ID that another contact has returns 409.
-	ExternalID   *string        `json:"external_id,omitempty"`
-	FirstName    *string        `json:"first_name,omitempty"`
-	LastName     *string        `json:"last_name,omitempty"`
-	Language     *string        `json:"language,omitempty"`
-	Status       *string        `json:"status,omitempty"`
+	ExternalID *string `json:"external_id,omitempty"`
+	FirstName  *string `json:"first_name,omitempty"`
+	LastName   *string `json:"last_name,omitempty"`
+	Language   *string `json:"language,omitempty"`
+	Status     *string `json:"status,omitempty"`
+	// StatusReason is why the contact has its status. Nil leaves it as it
+	// is, except when Status changes the contact's status, or the stored
+	// reason is one of AhaSend's email validation: the reason is then empty.
 	StatusReason *string        `json:"status_reason,omitempty"`
 	Unsubscribed *bool          `json:"unsubscribed,omitempty"`
 	Attributes   map[string]any `json:"attributes,omitempty"`
@@ -75,11 +78,15 @@ type BatchUpsertContactInput struct {
 	// most 255 characters. Nil leaves it as it is and gives a new contact
 	// none, and "" removes it. The input fails when another contact has the
 	// ID, or another input of the batch has it too.
-	ExternalID   *string        `json:"external_id,omitempty"`
-	FirstName    *string        `json:"first_name,omitempty"`
-	LastName     *string        `json:"last_name,omitempty"`
-	Language     *string        `json:"language,omitempty"`
-	Status       *string        `json:"status,omitempty"`
+	ExternalID *string `json:"external_id,omitempty"`
+	FirstName  *string `json:"first_name,omitempty"`
+	LastName   *string `json:"last_name,omitempty"`
+	Language   *string `json:"language,omitempty"`
+	Status     *string `json:"status,omitempty"`
+	// StatusReason is why the contact has its status. For a contact that
+	// exists, nil leaves it as it is, except when Status changes the
+	// contact's status, or the stored reason is one of AhaSend's email
+	// validation: the reason is then empty.
 	StatusReason *string        `json:"status_reason,omitempty"`
 	Unsubscribed *bool          `json:"unsubscribed,omitempty"`
 	Attributes   map[string]any `json:"attributes,omitempty"`

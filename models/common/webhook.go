@@ -6,7 +6,8 @@ package common
 // webhook always gets them.
 //
 //   - WebhookOriginRecipient: the contact or recipient, through an unsubscribe
-//     link, a one-click unsubscribe, or a spam complaint.
+//     link, a one-click unsubscribe, a spam complaint, or a sign-up with a
+//     form, when they confirm it or it joins at once with single opt-in.
 //   - WebhookOriginAPI: you, through the AhaSend API.
 //   - WebhookOriginDashboard: you, through the AhaSend dashboard.
 //   - WebhookOriginSystem: AhaSend, for example after a bounce, an expired
