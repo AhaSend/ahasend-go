@@ -129,8 +129,8 @@ info:
     - `lists:delete` - Delete lists
 
     ### Lists and membership
-    A list is a static, private container of contacts, and it is what a
-    campaign targets. A membership carries its own `subscription_status`
+    A list is a static container of contacts, and it is what a campaign
+    targets. A membership carries its own `subscription_status`
     (`unconfirmed`, `confirmed`, `unsubscribed`, or `complained`), which is
     per-list consent and is independent of the contact's account-wide
     `unsubscribed` flag. On a list with `opt_in` `single`, a membership
@@ -168,10 +168,10 @@ info:
     address. A contact who unsubscribed, from the list or from everything,
     gets the email too and comes back on the list when they confirm. When the
     person confirms, the membership becomes `confirmed` and a consent record
-    is kept; when nobody confirms, the membership stays `unconfirmed`. An add that would send an email while the form is off, or
-    while the domain of its sender is gone or not verified, is refused with
-    409. A key whose sending mode is sandbox sends the confirmation emails to
-    the sandbox.
+    is kept; when nobody confirms, the membership stays `unconfirmed`. An add
+    that would send an email while the form is off, or while the domain of
+    its sender is gone or not verified, is refused with 409. A key whose
+    sending mode is sandbox sends the confirmation emails to the sandbox.
 
     ### Consent records
     A consent record is the proof that a person agreed to get email: the
@@ -223,8 +223,10 @@ info:
     as after a change of a color only. Otherwise an automated content check
     reads the form first, and the form shows `publish.status` `publishing`
     until it is done; no webhook marks its end, so read the form again to
-    see it. A form that did not pass the check, or that an admin blocked,
-    shows the text that the editor shows, never the reason.
+    see it. A publish of content that failed the last check fails again at
+    once, without a new check, until the content changes. A form that did
+    not pass the check, or that an admin blocked, shows the text that the
+    editor shows, never the reason.
 
     `urls`, `embed_code` and `html_code` are those of the published version,
     and of the draft before the first publish. A picture of the design
@@ -5155,7 +5157,7 @@ components:
         pagination:
           $ref: '#/components/schemas/ContactPagination'
 
-    # Segment Schemas
+    # Form Schemas
     Form:
       type: object
       additionalProperties: false
@@ -5946,6 +5948,7 @@ components:
         pagination:
           $ref: '#/components/schemas/ContactPagination'
 
+    # Segment Schemas
     Segment:
       type: object
       description: |
@@ -8540,7 +8543,7 @@ components:
     AutomationAddToListStep:
       type: object
       additionalProperties: false
-      description: Adds the run's contact to a list, as the list contact routes do, and leaves by `default`.
+      description: Adds the run's contact to a list as `confirmed`, with no confirmation email, also on a `double` list; a contact already on the list keeps its status. Leaves by `default`.
       required:
         - id
         - type
@@ -11480,6 +11483,24 @@ paths:
             });
             console.log("Sandbox message accepted.", { count: result.data.length });
 
+        - lang: ruby
+          label: Ruby on Rails (ahasend-rails)
+          source: |
+            # config/environments/production.rb selects the gem, see https://ahasend.com/docs/guides/rails:
+            #   config.action_mailer.delivery_method = :ahasend
+            #   config.action_mailer.ahasend_settings = { api_key: ..., account_id: ... }
+            class WelcomeMailer < ApplicationMailer
+              def welcome(email)
+                headers["AhaSend-Sandbox"] = "true" # validate without delivering
+                mail(from: "sender@example.com", to: email, subject: "Hello from AhaSend") do |format|
+                  format.text { render plain: "Hello!" }
+                end
+              end
+            end
+
+            # With To addresses only, the gem sends each one a message of its own.
+            WelcomeMailer.welcome("recipient@example.net").deliver_now
+
       requestBody:
         required: true
         content:
@@ -11874,6 +11895,65 @@ paths:
               sandbox: true,
             });
             console.log("Sandbox conversation accepted.", { count: result.data.length });
+
+        - lang: ruby
+          label: Ruby on Rails (ahasend-rails)
+          source: |
+            # config/environments/production.rb selects the gem, see https://ahasend.com/docs/guides/rails:
+            #   config.action_mailer.delivery_method = :ahasend
+            #   config.action_mailer.ahasend_settings = { api_key: ..., account_id: ... }
+            class ProjectMailer < ApplicationMailer
+              def project_update(to, cc)
+                headers["AhaSend-Sandbox"] = "true" # validate without delivering
+                mail(from: "sender@example.com", to: to, cc: cc, subject: "Hello from AhaSend") do |format|
+                  format.text { render plain: "Hello!" }
+                end
+              end
+            end
+
+            # With a Cc or Bcc address, the gem sends one message to all of them, so reply-all works.
+            ProjectMailer.project_update("recipient@example.net", "colleague@example.net").deliver_now
+
+        - lang: php
+          label: Symfony Mailer (ahasend/symfony-mailer)
+          source: |
+            <?php
+            // .env.local: MAILER_DSN=ahasend+api://API_KEY:ACCOUNT_ID@default, see https://ahasend.com/docs/guides/symfony
+            use Symfony\Component\Mailer\MailerInterface;
+            use Symfony\Component\Mime\Email;
+
+            function sendUpdate(MailerInterface $mailer): void
+            {
+                $email = (new Email())
+                    ->from('sender@example.com')
+                    ->to('recipient@example.net')
+                    ->cc('colleague@example.net')
+                    ->subject('Hello from AhaSend')
+                    ->html('<p>Hello!</p>');
+                $email->getHeaders()->addTextHeader('AhaSend-Sandbox', 'true'); // validate without delivering
+
+                // A message with To addresses goes out as one message to all of them, so reply-all works.
+                $mailer->send($email);
+            }
+
+        - lang: php
+          label: Laravel (ahasend/laravel-mailer)
+          source: |
+            <?php
+            // .env: MAIL_MAILER=ahasend, AHASEND_API_KEY and AHASEND_ACCOUNT_ID, see https://ahasend.com/docs/guides/laravel
+            use Illuminate\Mail\Message;
+            use Illuminate\Support\Facades\Mail;
+
+            // A message with To addresses goes out as one message to all of them, so reply-all works.
+            $sent = Mail::html('<p>Hello!</p>', function (Message $message) {
+                $message->from('sender@example.com')
+                    ->to('recipient@example.net')
+                    ->cc('colleague@example.net')
+                    ->subject('Hello from AhaSend');
+                $message->getSymfonyMessage()->getHeaders()
+                    ->addTextHeader('AhaSend-Sandbox', 'true'); // validate without delivering
+            });
+            echo $sent->getMessageId();
 
       requestBody:
         required: true
@@ -19508,8 +19588,8 @@ paths:
     post:
       summary: Create List
       description: |
-        Creates one list. Lists are static and private, and names are not
-        unique within an account. A new list has no members, so its
+        Creates one list. Lists are static, and names are not unique within
+        an account. A new list has no members, so its
         `contact_count` is 0. A list is `single` opt-in unless the request
         names `opt_in` `double` with the live sign-up form in `form_id`.
 
@@ -20877,6 +20957,7 @@ paths:
               schema:
                 $ref: '#/components/schemas/ErrorResponse'
 
+  # Consent Records endpoints
   /v2/accounts/{account_id}/consent-records:
     get:
       summary: List Consent Records
@@ -21001,6 +21082,16 @@ paths:
               }
             }
 
+        - lang: javascript
+          label: Node.js 22+ (AhaSend SDK)
+          source: |
+            import { AhaSendClient } from "@ahasend/sdk";
+
+            const client = AhaSendClient.fromEnv();
+            // Records of deleted contacts are listed too, newest first.
+            const page = await client.consentRecords.list({ email: "User+Tag@Example.COM", limit: 20 });
+            console.log("Consent records listed.", { count: page.data.length });
+
   /v2/accounts/{account_id}/consent-records/{record_id}:
     get:
       summary: Get Consent Record
@@ -21110,7 +21201,21 @@ paths:
               }
             }
 
-  # Segments endpoints
+        - lang: javascript
+          label: Node.js 22+ (AhaSend SDK)
+          source: |
+            import { AhaSendClient } from "@ahasend/sdk";
+
+            const client = AhaSendClient.fromEnv();
+            const recordId = "00000000-0000-4000-8000-000000000022";
+            const record = await client.consentRecords.get(recordId);
+            console.log("Consent record found.", {
+              id: record.id,
+              source: record.source,
+              lists: record.lists.length,
+            });
+
+  # Forms endpoints
   /v2/accounts/{account_id}/forms:
     get:
       summary: List Forms
@@ -21228,6 +21333,15 @@ paths:
                 params.After = response.Pagination.NextCursor
               }
             }
+
+        - lang: javascript
+          label: Node.js 22+ (AhaSend SDK)
+          source: |
+            import { AhaSendClient } from "@ahasend/sdk";
+
+            const client = AhaSendClient.fromEnv();
+            const page = await client.forms.list({ limit: 20 });
+            console.log("Forms listed.", { count: page.data.length });
 
     post:
       summary: Create Form
@@ -21364,6 +21478,26 @@ paths:
               fmt.Printf("Created form %s (%s)\n", response.ID, response.State)
             }
 
+        - lang: javascript
+          label: Node.js 22+ (AhaSend SDK)
+          source: |
+            import { AhaSendClient } from "@ahasend/sdk";
+
+            const client = AhaSendClient.fromEnv();
+            // The SDK sends a fresh Idempotency-Key automatically and reuses it on its own retries.
+            // The fields left out come from the account's Branding and the texts of the form's language.
+            const form = await client.forms.create({
+              name: "Newsletter sign-up",
+              list_ids: ["00000000-0000-4000-8000-000000000010"],
+              from: { email: "news@example.com", name: "Example News" },
+              content: {
+                heading: "Get our newsletter",
+                privacy_url: "https://example.com/privacy",
+              },
+            });
+            // A new form is off until it is published.
+            console.log("Form created.", { id: form.id, state: form.state });
+
   /v2/accounts/{account_id}/forms/{form_id}:
     get:
       summary: Get Form
@@ -21475,6 +21609,22 @@ paths:
                 fmt.Printf("Last publish: %s: %s\n", response.Publish.Status, response.Publish.Message)
               }
             }
+
+        - lang: javascript
+          label: Node.js 22+ (AhaSend SDK)
+          source: |
+            import { AhaSendClient } from "@ahasend/sdk";
+
+            const client = AhaSendClient.fromEnv();
+            const formId = "00000000-0000-4000-8000-000000000021";
+            const form = await client.forms.get(formId);
+            // publish is null when the last publish went through, or there was none.
+            console.log("Form found.", {
+              id: form.id,
+              state: form.state,
+              publishStatus: form.publish?.status,
+              page: form.urls.page,
+            });
 
     put:
       summary: Update Form
@@ -21621,6 +21771,21 @@ paths:
               fmt.Printf("Updated form %s; unpublished changes: %t\n", response.Name, response.UnpublishedChanges)
             }
 
+        - lang: javascript
+          label: Node.js 22+ (AhaSend SDK)
+          source: |
+            import { AhaSendClient } from "@ahasend/sdk";
+
+            const client = AhaSendClient.fromEnv();
+            // The SDK sends a fresh Idempotency-Key automatically and reuses it on its own retries.
+            const formId = "00000000-0000-4000-8000-000000000021";
+            // Only the named fields change; visitors see them after the next publish.
+            const form = await client.forms.update(formId, {
+              content: { heading: "Join our newsletter" },
+              design: { button: "#0b5fff" },
+            });
+            console.log("Form updated.", { id: form.id, unpublishedChanges: form.unpublished_changes });
+
     delete:
       summary: Delete Form
       description: |
@@ -21742,16 +21907,28 @@ paths:
               fmt.Println(response.Message)
             }
 
+        - lang: javascript
+          label: Node.js 22+ (AhaSend SDK)
+          source: |
+            import { AhaSendClient } from "@ahasend/sdk";
+
+            const client = AhaSendClient.fromEnv();
+            const formId = "00000000-0000-4000-8000-000000000021";
+            const result = await client.forms.delete(formId);
+            console.log("Form deleted.", { message: result.message });
+
   /v2/accounts/{account_id}/forms/{form_id}/publish:
     post:
       summary: Publish Form
       description: |
         Puts the draft online. When the form needs no content check, such as after
-        a change of a color only, it goes online at once. Otherwise an automated
-        check reads it first: the answer then shows `publish.status`
-        `publishing`, and the form goes online when it passes. No webhook marks the
-        end of the check; read the form again to see it. A publish refuses a form
-        that an admin blocked, and needs the key of the unsubscribe links.
+        a change of a color only, it goes online at once. When its content failed
+        the last check, the answer shows `publish.status` `failed` at once, and no
+        new check runs until the content changes. Otherwise an automated check
+        reads it first: the answer then shows `publish.status` `publishing`, and
+        the form goes online when it passes. No webhook marks the end of the
+        check; read the form again to see it. A publish refuses a form that an
+        admin blocked, and needs the key of the unsubscribe links.
 
         With an `Idempotency-Key`, a 2xx answer is stored for 24 hours and an
         identical request replays the same status and semantically equivalent
@@ -21878,6 +22055,21 @@ paths:
               }
               fmt.Printf("The form is %s at %s\n", response.State, response.URLs.Page)
             }
+
+        - lang: javascript
+          label: Node.js 22+ (AhaSend SDK)
+          source: |
+            import { AhaSendClient } from "@ahasend/sdk";
+
+            const client = AhaSendClient.fromEnv();
+            // The SDK sends a fresh Idempotency-Key automatically and reuses it on its own retries.
+            const formId = "00000000-0000-4000-8000-000000000021";
+            // A content check may run first; read the form again until publish.status is not "publishing".
+            const form = await client.forms.publish(formId);
+            console.log("Form publish started.", {
+              state: form.state,
+              publishStatus: form.publish?.status,
+            });
 
   /v2/accounts/{account_id}/forms/{form_id}/turn-on:
     post:
@@ -22007,6 +22199,17 @@ paths:
               fmt.Printf("%s is %s\n", response.Name, response.State)
             }
 
+        - lang: javascript
+          label: Node.js 22+ (AhaSend SDK)
+          source: |
+            import { AhaSendClient } from "@ahasend/sdk";
+
+            const client = AhaSendClient.fromEnv();
+            // The SDK sends a fresh Idempotency-Key automatically and reuses it on its own retries.
+            const formId = "00000000-0000-4000-8000-000000000021";
+            const form = await client.forms.turnOn(formId);
+            console.log("Form turned on.", { id: form.id, state: form.state });
+
   /v2/accounts/{account_id}/forms/{form_id}/turn-off:
     post:
       summary: Turn Off Form
@@ -22133,6 +22336,19 @@ paths:
               fmt.Printf("%s is %s\n", response.Name, response.State)
             }
 
+        - lang: javascript
+          label: Node.js 22+ (AhaSend SDK)
+          source: |
+            import { AhaSendClient } from "@ahasend/sdk";
+
+            const client = AhaSendClient.fromEnv();
+            // The SDK sends a fresh Idempotency-Key automatically and reuses it on its own retries.
+            const formId = "00000000-0000-4000-8000-000000000021";
+            // The form's page and embed then say that sign-ups are closed.
+            const form = await client.forms.turnOff(formId);
+            console.log("Form turned off.", { id: form.id, state: form.state });
+
+  # Segments endpoints
   /v2/accounts/{account_id}/segments:
     get:
       summary: List Segments

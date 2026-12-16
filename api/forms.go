@@ -214,8 +214,10 @@ PublishForm Publish Form
 # Puts the draft online, after an automated content check when the form needs one
 
 When the form needs no check, such as after a change of a color only, it
-goes online at once. Otherwise the answer's Publish.Status is publishing,
-and the form goes online when it passes the check. No webhook marks the end
+goes online at once. When its content failed the last check, the answer's
+Publish.Status is failed at once, and no new check runs until the content
+changes. Otherwise the answer's Publish.Status is publishing, and the form
+goes online when it passes the check. No webhook marks the end
 of the check; call GetForm to see it.
 
 Returns 400 with every problem of the draft by its path, such as a missing

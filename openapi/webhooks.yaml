@@ -861,7 +861,7 @@ webhooks:
       description: |
         &nbsp;
 
-        Triggered when a contact is created, through the API or the dashboard.
+        Triggered when a contact is created: through the API or the dashboard, or by a sign-up with a form, when the person confirms it or it joins at once with single opt-in.
 
         `data.contact` is the contact as it was created. A contact that is created with `unsubscribed: true` sends only this event.
 
