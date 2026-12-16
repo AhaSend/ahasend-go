@@ -1036,7 +1036,8 @@ type AutomationUpdateContactConfig struct {
 }
 
 // AutomationAddToListStep represents a step that adds the run's contact to a
-// list, as the list contact operations do, and leaves by
+// list as confirmed, with no confirmation email, also on a double opt-in
+// list. A contact already on the list keeps its status. The step leaves by
 // AutomationNextDefault.
 type AutomationAddToListStep struct {
 	// ID is the step's ID, as AutomationSendEmailStep.ID describes it.

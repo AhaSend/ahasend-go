@@ -455,6 +455,8 @@ const listResponseFixture = `{
 	"name":"Newsletter",
 	"description":"",
 	"tags":[],
+	"opt_in":"single",
+	"form_id":null,
 	"contact_count":7
 }`
 
@@ -675,7 +677,7 @@ func TestListsAPIEmitsDeclaredTransport(t *testing.T) {
 			method:    http.MethodGet,
 			path:      "/v2/accounts/" + accountID.String() + "/contacts/" + escapedEmail + "/lists",
 			status:    http.StatusOK,
-			response:  `{"object":"list","data":[` + listContactResponseFixture[:len(listContactResponseFixture)-1] + `,"list":{"object":"contact_list","id":"22222222-2222-4222-8222-222222222222","created_at":"2026-09-10T10:00:00Z","updated_at":"2026-09-10T11:00:00Z","name":"Newsletter","description":"","tags":["news"]}}],"pagination":{"has_more":false,"next_cursor":null,"previous_cursor":null}}`,
+			response:  `{"object":"list","data":[` + listContactResponseFixture[:len(listContactResponseFixture)-1] + `,"list":{"object":"contact_list","id":"22222222-2222-4222-8222-222222222222","created_at":"2026-09-10T10:00:00Z","updated_at":"2026-09-10T11:00:00Z","name":"Newsletter","description":"","tags":["news"],"opt_in":"double","form_id":"44444444-4444-4444-8444-444444444444"}}],"pagination":{"has_more":false,"next_cursor":null,"previous_cursor":null}}`,
 			wantQuery: url.Values{"limit": {"10"}, "subscription_status": {"complained"}},
 			call: func(client *APIClient) (any, *http.Response, error) {
 				return client.ListsAPI.GetContactLists(context.Background(), accountID, rawEmail, requests.GetContactListsParams{
@@ -689,6 +691,9 @@ func TestListsAPIEmitsDeclaredTransport(t *testing.T) {
 				require.NotNil(t, page.Data[0].List)
 				assert.Equal(t, listID, page.Data[0].List.ID)
 				assert.Equal(t, []string{"news"}, page.Data[0].List.Tags)
+				assert.Equal(t, common.OptInDouble, page.Data[0].List.OptIn)
+				require.NotNil(t, page.Data[0].List.FormID)
+				assert.Equal(t, uuid.MustParse("44444444-4444-4444-8444-444444444444"), *page.Data[0].List.FormID)
 				assert.Nil(t, page.Data[0].Contact)
 			},
 		},
@@ -808,7 +813,7 @@ func TestOpenAPIListOperationsAndResponses(t *testing.T) {
 		{path: lists, method: "get", operationID: "getLists", scope: "lists:read", statuses: []string{"200", "400", "401", "403", "429", "500"}},
 		{path: lists, method: "post", operationID: "createList", scope: "lists:write", statuses: []string{"201", "400", "401", "403", "409", "422", "429", "500"}},
 		{path: list, method: "get", operationID: "getList", scope: "lists:read", statuses: []string{"200", "400", "401", "403", "404", "429", "500"}},
-		{path: list, method: "put", operationID: "updateList", scope: "lists:write", statuses: []string{"200", "400", "401", "403", "404", "429", "500"}},
+		{path: list, method: "put", operationID: "updateList", scope: "lists:write", statuses: []string{"200", "400", "401", "403", "404", "409", "429", "500"}},
 		{path: list, method: "delete", operationID: "deleteList", scope: "lists:delete", statuses: []string{"200", "400", "401", "403", "404", "409", "429", "500"}},
 		{path: listContacts, method: "get", operationID: "getListContacts", scope: "lists:read", statuses: []string{"200", "400", "401", "403", "404", "429", "500"}},
 		{path: listBatch, method: "post", operationID: "batchAddListContacts", scope: "lists:write", statuses: []string{"200", "400", "401", "403", "404", "409", "422", "429", "500"}},

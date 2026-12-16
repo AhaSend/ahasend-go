@@ -281,6 +281,8 @@ type APIClient struct {
 
 	CampaignsAPI *CampaignsAPIService
 
+	ConsentRecordsAPI *ConsentRecordsAPIService
+
 	ContactFieldsAPI *ContactFieldsAPIService
 
 	ContactsAPI *ContactsAPIService
@@ -288,6 +290,8 @@ type APIClient struct {
 	DomainsAPI *DomainsAPIService
 
 	EventsAPI *EventsAPIService
+
+	FormsAPI *FormsAPIService
 
 	ListsAPI *ListsAPIService
 
@@ -356,10 +360,12 @@ func NewAPIClient(opts ...ClientOption) *APIClient {
 	c.AutomationsAPI = (*AutomationsAPIService)(&c.common)
 	c.CampaignTemplatesAPI = (*CampaignTemplatesAPIService)(&c.common)
 	c.CampaignsAPI = (*CampaignsAPIService)(&c.common)
+	c.ConsentRecordsAPI = (*ConsentRecordsAPIService)(&c.common)
 	c.ContactFieldsAPI = (*ContactFieldsAPIService)(&c.common)
 	c.ContactsAPI = (*ContactsAPIService)(&c.common)
 	c.DomainsAPI = (*DomainsAPIService)(&c.common)
 	c.EventsAPI = (*EventsAPIService)(&c.common)
+	c.FormsAPI = (*FormsAPIService)(&c.common)
 	c.ListsAPI = (*ListsAPIService)(&c.common)
 	c.MessagesAPI = (*MessagesAPIService)(&c.common)
 	c.RoutesAPI = (*RoutesAPIService)(&c.common)

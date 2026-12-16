@@ -3,7 +3,7 @@
 [![Go Reference](https://pkg.go.dev/badge/github.com/AhaSend/ahasend-go.svg)](https://pkg.go.dev/github.com/AhaSend/ahasend-go)
 [![License: MIT](https://img.shields.io/github/license/ahasend/ahasend-go)](https://opensource.org/licenses/MIT)
 
-The Go SDK for the [AhaSend](https://ahasend.com) API. Use it to send email and custom events, and to manage templates, contacts, contact fields, lists, segments, campaigns, automations, domains, webhooks, routes, suppressions and sub accounts.
+The Go SDK for the [AhaSend](https://ahasend.com) API. Use it to send email and custom events, and to manage templates, contacts, contact fields, lists, sign-up forms, consent records, segments, campaigns, automations, domains, webhooks, routes, suppressions and sub accounts.
 
 It also:
 
@@ -540,7 +540,7 @@ An API key can carry `IPAllowList`, the source IPs that can authenticate with th
 
 - Scopes: `contacts:read` to list and read, `contacts:write` to create, update and batch upsert, `contacts:delete` to delete.
 - `UpdateContact` changes only the fields you set:
-  - A nil field is left as it is.
+  - A nil field is left as it is. The one exception is `StatusReason`: when `Status` is set, a nil reason is emptied if that status changes the contact's status or the stored reason comes from AhaSend's email validation.
   - A pointer to `""` clears a text field.
   - `Unsubscribed` set to `false` subscribes the contact again.
 - `BatchUpsertContacts` returns 200 even when some items fail. Check `Failed` and each `Data[i].Outcome`.
@@ -593,20 +593,110 @@ if err != nil {
 - A field's key and type never change: `UpdateContactField` changes the label only. To change the type, delete the field and create it again. On create, a nil or empty `Label` makes the key the label.
 - `DeleteContactField` removes the field at once, and its values leave every contact in the background. Until that is done, its key cannot be used for a new field. Emails and templates that print the field print it empty.
 - An account has at most 100 contact fields, so `GetContactFields` returns them all, with no pages.
-- `CreateContactField` returns 409 when the key or the label clashes with another field's key or label, while a field with the key is still being removed, or when the account has 100 fields. That refusal is not stored for the idempotency key, so a retry with the same key runs again. A 409 of type `ErrorTypeIdempotencyConflict` means an earlier request with the same key is still running; retry with the same key after its `RetryAfter`. `UpdateContactField` returns 409 when the label clashes with another field's label or key, and `DeleteContactField` when a live segment or an automation uses the field; the message names them.
+- `CreateContactField` returns 409 when the key or the label clashes with another field's key or label, while a field with the key is still being removed, or when the account has 100 fields. That refusal is not stored for the idempotency key, so a retry with the same key runs again. A 409 of type `ErrorTypeIdempotencyConflict` means an earlier request with the same key is still running; retry with the same key after its `RetryAfter`. `UpdateContactField` returns 409 when the label clashes with another field's label or key, and `DeleteContactField` when a live segment, an automation or a sign-up form uses the field; the message names them.
 - Scopes: `contact-fields:read` to list and read fields, `contact-fields:write` to create fields and change their labels, and `contact-fields:delete` to delete them.
 
 ## Lists
 
 - Scopes:
   - `lists:read` to read lists and their members.
-  - `lists:write` to create and update lists, and to add or remove members.
+  - `lists:write` to create and update lists, and to add or remove members. An add to a double opt-in list can send a confirmation email.
   - `lists:delete` to delete lists.
   - `IncludeContacts` on `GetListContacts` also needs `contacts:read`.
 - `ContactCount` is the number of members a campaign to the list would reach, not the number of all members.
 - `BatchAddListContacts` returns 200 even when some items fail. Check `Failed` and each `Data[i].Outcome`. A contact already on the list is reported as `already_member` and left as it is.
 - To stop mail to one member, use `UpsertListContact` with the status `unsubscribed`. This keeps the record of their choice. `DeleteListContact` removes the member and that record with it.
 - A member whose status is `complained` cannot be changed or removed. Both calls return 409.
+- A list's `OptIn` decides what an add through the API does. Imports, automations and the dashboard add contacts as `confirmed` on any list.
+  - `common.OptInSingle`, the default, adds a contact as `confirmed` when the add names no status.
+  - `common.OptInDouble` sends the confirmation email of the list's sign-up form, `FormID`, and the contact becomes `confirmed` when they confirm. `CreateList` and `UpdateList` take `OptIn` double only with a live form in `FormID`, and return 409 for a form that is not live: off, never published, or blocked. To drop the form, set `OptIn` to single.
+- On a double opt-in list, the `SubscriptionStatus` of an add decides the status and the email:
+
+  | `SubscriptionStatus` | New on the list | Already on the list |
+  |---|---|---|
+  | nil | `unconfirmed`, and the email goes out | Stays as it is, no email |
+  | `unconfirmed` | `unconfirmed`, and the email goes out | Changes to `unconfirmed`, and the email goes out; no email when it already was |
+  | `confirmed` | `confirmed`, no email | Changes to `confirmed`, no email |
+
+  `unsubscribed` sends no email. `BatchAddListContacts` does the same for new members and never changes a contact who is already on the list. No email goes to a contact that you blocked, that reported spam or that said a sign-up was not theirs, nor above a daily limit of emails to one address; `ConfirmationEmail` is then false. A contact who unsubscribed, from the list or from everything, gets the email too and comes back on the list when they confirm. When nobody confirms, the membership stays `unconfirmed`.
+- `UpsertListContact` returns a `ListContactAddResult`: the membership, `ConfirmationEmail` (whether the request sends the confirmation email) and `ConsentRecordID`. Each `BatchAddListContacts` result has the same two fields, and each entry can name its own `SubscriptionStatus`.
+- When you collect consent yourself, send it as `Consent` with the status `confirmed`. AhaSend keeps it as a consent record of the list:
+
+  ```go
+  result, _, err := client.ListsAPI.UpsertListContact(ctx, accountID, listID, "ada@example.com", requests.UpsertListContactRequest{
+      SubscriptionStatus: ahasend.String(requests.ListContactStatusConfirmed),
+      Consent: &requests.ListContactConsent{
+          GivenAt: signedUpAt,
+          Text:    "Yes, send me the monthly news.",
+          PageURL: ahasend.String("https://example.com/news"),
+      },
+  })
+  if err != nil {
+      log.Fatal(err)
+  }
+  log.Printf("consent record %s", *result.ConsentRecordID)
+  ```
+
+- On a double opt-in list whose form is off, or whose form's sender is not on a verified domain, an add that would send an email returns 409 and changes nothing; `BatchAddListContacts` refuses the whole request. For `BatchAddListContacts`, which takes an idempotency key, that refusal is not stored for the key, so a retry with the same key runs again once the form can send.
+
+## Sign-up forms
+
+A sign-up form adds the people who sign up to its lists. It has a page on your domain's subscription host and a script that shows it on your website. Create a form, then publish it to put it online:
+
+```go
+form, _, err := client.FormsAPI.CreateForm(ctx, accountID, requests.CreateFormRequest{
+    Name:    "Newsletter sign-up",
+    ListIDs: []uuid.UUID{listID},
+    From:    requests.FormSenderInput{Email: ahasend.String("news@example.com")},
+    Content: &requests.FormContentInput{
+        Heading:    ahasend.String("Get our monthly news"),
+        PrivacyURL: ahasend.String("https://example.com/privacy"),
+    },
+})
+if err != nil {
+    log.Fatal(err)
+}
+
+form, _, err = client.FormsAPI.PublishForm(ctx, accountID, form.ID)
+if err != nil {
+    log.Fatal(err)
+}
+log.Println(form.URLs.Page, form.EmbedCode)
+```
+
+- The fields that `CreateForm` leaves nil come from the account's Branding and the first texts of the form's language. The sender must be on a verified domain of the account. An account has at most 100 forms.
+- `UpdateForm` changes the draft only; visitors see the change after the next `PublishForm`:
+  - A nil field is left as it is, and each field of `Content`, `Design` and `Texts` changes on its own.
+  - A pointer to `""` empties a text. On `Design`, a pointer to `""` for `Image` or `Logo` removes the picture.
+  - A slice (`ListIDs`, `Content.Fields`, `Content.Footer`) is replaced as a whole when it is not nil. To change one entry, send the whole slice back: a `responses.FormField` converts to a `requests.FormFieldInput`.
+- `PublishForm` puts the draft online at once when it needs no content check, such as after a change of a color only. Otherwise `Publish.Status` is `common.FormPublishStatusPublishing`, and the form goes online when it passes the check. No webhook marks the end of the check; call `GetForm` to see it.
+- `TurnOffForm` closes sign-ups, and `TurnOnForm` opens them again with the published version. While a double opt-in list uses a form, the form cannot be turned off or deleted: both return 409 and name the lists.
+- A form's `OptIn` is `common.OptInDouble`, which sends a confirmation email after a sign-up, or `common.OptInSingle`, which adds people at once. Single opt-in is for paid plans only: without one, `CreateForm` and `UpdateForm` return 403 (`ErrorTypePermission`).
+- `CreateForm`, `UpdateForm`, `PublishForm`, `TurnOnForm` and `TurnOffForm` take an idempotency key, and the SDK makes one when you pass none. A 4xx answer is not stored for the key, so a retry with the same key runs again. A 409 of type `ErrorTypeIdempotencyConflict` means an earlier request with the same key is still running; retry with the same key after its `RetryAfter`.
+- Scopes: `forms:read` to list and read forms, `forms:write` to create, change and publish forms and to turn them on and off, and `forms:delete` to delete them.
+
+## Consent records
+
+A consent record is the proof that a person agreed to get email: the text they agreed to, when and where, the confirmation email, and when they confirmed. Its `Source` tells where it comes from:
+
+- `common.ConsentRecordSourceForm`: a sign-up with a form.
+- `common.ConsentRecordSourceAPI`: an add through the API, when the person confirms the email of a double opt-in list, or when the add sends your own `Consent`.
+- `common.ConsentRecordSourcePreferencePage`: a person who chose a list on the page of their lists.
+
+```go
+params := requests.GetConsentRecordsParams{Email: ahasend.String("ada@example.com")}
+records, _, err := client.ConsentRecordsAPI.GetConsentRecords(ctx, accountID, params)
+if err != nil {
+    log.Fatal(err)
+}
+for _, record := range records.Data {
+    log.Printf("%s agreed to %q on %s", record.Email, record.ConsentText, record.SignedUpAt)
+}
+```
+
+- Records stay when the contact is deleted (`ContactExists` is then false), until the end of the third year after the consent ended for its last list (`KeptUntil`). Delete a record on the consent records page of the dashboard.
+- `Lists` names each list of the record, and why and when the consent for it ended.
+- Scope: `contacts:read`.
 
 ## Domains
 
@@ -667,6 +757,8 @@ if err != nil {
 | `ContactsAPI` | Manage contacts | `GetContacts`, `GetContact`, `CreateContact`, `UpdateContact`, `DeleteContact`, `BatchUpsertContacts` |
 | `ContactFieldsAPI` | Manage the fields that contacts hold values under | `GetContactFields`, `CreateContactField`, `GetContactField`, `UpdateContactField`, `DeleteContactField` |
 | `ListsAPI` | Manage lists and their members | `GetLists`, `CreateList`, `GetList`, `UpdateList`, `DeleteList`, `GetListContacts`, `BatchAddListContacts`, `UpsertListContact`, `DeleteListContact`, `GetContactLists` |
+| `FormsAPI` | Build, publish, and turn on and off sign-up forms | `GetForms`, `CreateForm`, `GetForm`, `UpdateForm`, `DeleteForm`, `PublishForm`, `TurnOnForm`, `TurnOffForm` |
+| `ConsentRecordsAPI` | Read the proof that people agreed to get email | `GetConsentRecords`, `GetConsentRecord` |
 | `SegmentsAPI` | Manage segments and read their members | `GetSegments`, `CreateSegment`, `PreviewSegment`, `GetSegment`, `UpdateSegment`, `DeleteSegment`, `GetSegmentContacts`, `GetContactSegments` |
 | `EventsAPI` | Send and read custom events of contacts, and give event names the types of their fields | `SendEvent`, `SendEventBatch`, `GetEvents`, `GetEventNames`, `SaveEventName`, `DeleteEventName` |
 | `AutomationsAPI` | Build, publish, control and test automations, and read their runs and statistics | `GetAutomations`, `CreateAutomation`, `UpdateAutomation`, `PublishAutomation`, `PauseAutomation`, `ResumeAutomation`, `StopAutomation`, `TestAutomation`, `GetAutomationRuns`, `GetAutomationStatistics` |

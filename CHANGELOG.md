@@ -6,6 +6,64 @@ this project adheres to [Semantic Versioning](https://semver.org/).
 
 ## [Unreleased]
 
+### BREAKING
+
+- `UpsertListContact` returns the new `responses.ListContactAddResult`, not
+  `responses.ListContact`. It has the fields of `ListContact` and also `ConfirmationEmail` and
+  `ConsentRecordID`, but not `Contact` and `List`, which an upsert never set. Code that names the
+  result type must change it; code that reads its other fields works as before.
+
+### Added
+
+- `FormsAPI` manages sign-up forms: `GetForms`, `CreateForm`, `GetForm`, `UpdateForm`,
+  `DeleteForm`, `PublishForm`, `TurnOnForm` and `TurnOffForm`, with `requests.GetFormsParams`,
+  `requests.CreateFormRequest`, `requests.UpdateFormRequest`, `requests.FormSenderInput`,
+  `requests.FormContentInput`, `requests.FormFieldInput`, `requests.FormFooterLinkInput`,
+  `requests.FormDesignInput`, `requests.FormTextsInput`, `responses.Form` (with `FormSender`,
+  `FormContent`, `FormField`, `FormFooterLink`, `FormDesign`, `FormTexts`, `FormURLs` and
+  `FormPublish`) and `responses.PaginatedFormsResponse`. In an update, a nil field is left as it
+  is, a non-nil slice replaces the whole array, and a pointer to `""` for `Design.Image` or
+  `Design.Logo` removes the picture. Single opt-in without a paid plan returns 403
+  (`ErrorTypePermission`). The operations need `forms:read`, `forms:write` or `forms:delete`.
+  See "Sign-up forms" in the README.
+- `ConsentRecordsAPI` reads the proof that people agreed to get email: `GetConsentRecords`, which
+  can filter by `Email`, and `GetConsentRecord`, with `requests.GetConsentRecordsParams`,
+  `responses.ConsentRecord`, `responses.ConsentRecordEmail`, `responses.ConsentRecordList` and
+  `responses.PaginatedConsentRecordsResponse`. The operations need `contacts:read`. See
+  "Consent records" in the README.
+- The constants `common.OptIn*`, `common.FormState*`, `common.FormFieldSource*`,
+  `common.FormFieldType*`, `common.FormAfter*`, `common.FormPublishStatus*`,
+  `common.FormImagePlace*`, `common.FormSize*`, `common.FormAlign*`, `common.FormButtonPlace*`,
+  `common.FormEmbedLayout*`, `common.ConsentRecordSource*` and `common.ConsentEndReason*` name the
+  values of the new fields.
+- Lists can have double opt-in. `responses.ContactList` and `responses.EmbeddedContactList` gain
+  `OptIn` and `FormID`, and so do `requests.CreateListRequest` and `requests.UpdateListRequest`.
+  An add through the API to a double opt-in list that names no status or `unconfirmed` can send
+  the confirmation email of the list's form, so a key with `lists:write` can now send that email.
+  See "Lists" in the README for when the email goes out.
+- `requests.UpsertListContactRequest` gains `Consent`, a `requests.ListContactConsent` with your
+  own proof that the person agreed; it becomes a consent record of the list.
+  `requests.BatchAddListContactInput` gains `SubscriptionStatus` and `Consent`.
+- `responses.BatchListContactResult` gains `ConfirmationEmail` and `ConsentRecordID`.
+
+### Changed
+
+- `UpdateList` documents the 409 for a form that is not live. `CreateList`,
+  `BatchAddListContacts` and `UpsertListContact` document double opt-in and the 409 on a list
+  whose form cannot send.
+- `DeleteDomain`, `DeleteList` and `DeleteContactField` document the 409 while sign-up forms use
+  the resource. `DeleteContact` documents that the contact's consent records stay.
+- `common.WebhookOriginRecipient` and `webhooks.OriginRecipient` document that a choice of lists
+  on the preference page, and a sign-up with a form when it is confirmed or joins at once with
+  single opt-in, have the recipient origin.
+- `common.AutomationAddToListStep` documents that the step adds the contact as `confirmed`, with
+  no confirmation email, also on a double opt-in list, and that a contact already on the list
+  keeps its status.
+- `requests.UpdateContactRequest.StatusReason` and `requests.BatchUpsertContactInput.StatusReason`
+  document that, when `Status` is set, nil empties the reason if the status changes or the stored
+  reason comes from AhaSend's email validation.
+- The bundled `openapi/openapi.yaml` and `openapi/webhooks.yaml` follow the current API.
+
 ## [0.9.0] — 2026-12-13
 
 ### Added
