@@ -68,8 +68,8 @@ type Form struct {
 	PublishedAt *time.Time `json:"published_at"`
 	// Publish is the status of the last publish, or
 	// common.FormPublishStatusBlocked for a form that an admin blocked. It is
-	// nil when the last publish went through, or there was none, and the form
-	// is not blocked.
+	// nil when the last publish went through, there was none, or the form was
+	// turned off since, and the form is not blocked.
 	Publish *FormPublish `json:"publish"`
 	// Signups is the number of sign-ups since the form was made.
 	Signups int `json:"signups"`
