@@ -60,8 +60,9 @@ type UpdateContactRequest struct {
 	Language   *string `json:"language,omitempty"`
 	Status     *string `json:"status,omitempty"`
 	// StatusReason is why the contact has its status. Nil leaves it as it
-	// is, except when Status changes the contact's status, or the stored
-	// reason is one of AhaSend's email validation: the reason is then empty.
+	// is, except when Status is set and changes the contact's status or the
+	// stored reason is one of AhaSend's email validation: the reason is then
+	// empty.
 	StatusReason *string        `json:"status_reason,omitempty"`
 	Unsubscribed *bool          `json:"unsubscribed,omitempty"`
 	Attributes   map[string]any `json:"attributes,omitempty"`
@@ -84,8 +85,8 @@ type BatchUpsertContactInput struct {
 	Language   *string `json:"language,omitempty"`
 	Status     *string `json:"status,omitempty"`
 	// StatusReason is why the contact has its status. For a contact that
-	// exists, nil leaves it as it is, except when Status changes the
-	// contact's status, or the stored reason is one of AhaSend's email
+	// exists, nil leaves it as it is, except when Status is set and changes
+	// the contact's status or the stored reason is one of AhaSend's email
 	// validation: the reason is then empty.
 	StatusReason *string        `json:"status_reason,omitempty"`
 	Unsubscribed *bool          `json:"unsubscribed,omitempty"`

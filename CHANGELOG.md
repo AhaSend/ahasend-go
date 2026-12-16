@@ -60,8 +60,8 @@ this project adheres to [Semantic Versioning](https://semver.org/).
   no confirmation email, also on a double opt-in list, and that a contact already on the list
   keeps its status.
 - `requests.UpdateContactRequest.StatusReason` and `requests.BatchUpsertContactInput.StatusReason`
-  document that nil empties the reason when the status changes or the stored reason comes from
-  AhaSend's email validation.
+  document that, when `Status` is set, nil empties the reason if the status changes or the stored
+  reason comes from AhaSend's email validation.
 - The bundled `openapi/openapi.yaml` and `openapi/webhooks.yaml` follow the current API.
 
 ## [0.9.0] — 2026-12-13

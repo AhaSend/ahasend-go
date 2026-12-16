@@ -540,7 +540,7 @@ An API key can carry `IPAllowList`, the source IPs that can authenticate with th
 
 - Scopes: `contacts:read` to list and read, `contacts:write` to create, update and batch upsert, `contacts:delete` to delete.
 - `UpdateContact` changes only the fields you set:
-  - A nil field is left as it is. The one exception is `StatusReason`: a nil reason is emptied when `Status` changes the contact's status, or when the stored reason comes from AhaSend's email validation.
+  - A nil field is left as it is. The one exception is `StatusReason`: when `Status` is set, a nil reason is emptied if that status changes the contact's status or the stored reason comes from AhaSend's email validation.
   - A pointer to `""` clears a text field.
   - `Unsubscribed` set to `false` subscribes the contact again.
 - `BatchUpsertContacts` returns 200 even when some items fail. Check `Failed` and each `Data[i].Outcome`.

@@ -4049,8 +4049,8 @@ components:
           type: [string, 'null']
           description: |
             Why the contact has its status. On update, omitted or null leaves
-            it unchanged, except when the input also has a `status` that
-            changes the contact's status, or the stored reason is one of
+            it unchanged, except when the input also has a `status` and that
+            status changes the contact's status or the stored reason is one of
             AhaSend's email validation: the reason is then empty.
         unsubscribed:
           type: [boolean, 'null']
@@ -4244,8 +4244,8 @@ components:
           type: [string, 'null']
           description: |
             Why the contact has its status. Omitted or null leaves it
-            unchanged, except when the request also has a `status` that
-            changes the contact's status, or the stored reason is one of
+            unchanged, except when the request also has a `status` and that
+            status changes the contact's status or the stored reason is one of
             AhaSend's email validation: the reason is then empty.
         unsubscribed:
           type: [boolean, 'null']
