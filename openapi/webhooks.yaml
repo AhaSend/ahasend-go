@@ -92,11 +92,12 @@ info:
     and the `list_contact`.
 
     A webhook scoped to some of your domains gets a contact event only when
-    one of those domains caused it: an unsubscribe, a complaint, or a bounce
-    that disables the contact, from an email of that domain, or a sign-up
-    with a form of that domain, which the person confirms or which joins at
-    once with single opt-in. A change made through the API or the dashboard,
-    or by email validation, has no domain and goes only to global webhooks.
+    one of those domains caused it: an unsubscribe, a complaint, a bounce
+    that disables the contact, or a choice of lists on the preference page,
+    from an email of that domain, or a sign-up with a form of that domain,
+    which the person confirms or which joins at once with single opt-in. A
+    change made through the API or the dashboard, or by email validation, has
+    no domain and goes only to global webhooks.
 
     A contact event is sent only for a real change. A write that leaves the
     contact and its memberships as they were sends nothing. One write sends one
@@ -135,7 +136,7 @@ info:
 
     Contact and suppression events carry `origin`, which says who made the change:
 
-    - `recipient`: the contact or recipient, through an unsubscribe link, a one-click unsubscribe, a spam complaint, or a sign-up with a form, when they confirm it or it joins at once with single opt-in
+    - `recipient`: the contact or recipient, through an unsubscribe link, a one-click unsubscribe, a choice of lists on the preference page, a spam complaint, or a sign-up with a form, when they confirm it or it joins at once with single opt-in
     - `api`: you, through the AhaSend API
     - `dashboard`: you, through the AhaSend dashboard
     - `system`: AhaSend, for example after a bounce, an expired message or an email validation, or when AhaSend support makes the change
@@ -2116,12 +2117,13 @@ components:
       type: string
       description: |
         Who made the change: `recipient` for the contact or recipient, through
-        an unsubscribe link, a one-click unsubscribe, a spam complaint, or a
-        sign-up with a form, when they confirm it or it joins at once with
-        single opt-in; `api` for you, through the AhaSend API; `dashboard` for
-        you, through the AhaSend dashboard; `system` for AhaSend, for example
-        after a bounce, an expired message or an email validation, or when
-        AhaSend support makes the change.
+        an unsubscribe link, a one-click unsubscribe, a choice of lists on the
+        preference page, a spam complaint, or a sign-up with a form, when they
+        confirm it or it joins at once with single opt-in; `api` for you,
+        through the AhaSend API; `dashboard` for you, through the AhaSend
+        dashboard; `system` for AhaSend, for example after a bounce, an
+        expired message or an email validation, or when AhaSend support makes
+        the change.
 
         This is **not** a closed set: AhaSend can add an origin, and a webhook
         whose origin filter is `null` gets its events. Keep a fallback branch

@@ -15,8 +15,8 @@ const (
 	BatchListContactOutcomeInvalid       = "invalid"
 )
 
-// ContactList represents a static, private list of contacts, the unit a
-// campaign targets.
+// ContactList represents a static list of contacts, the unit a campaign
+// targets.
 type ContactList struct {
 	Object      string    `json:"object"`
 	ID          uuid.UUID `json:"id"`

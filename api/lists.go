@@ -77,10 +77,11 @@ CreateList Create List
 
 A list has single opt-in unless the request names OptIn double with the
 live sign-up form in FormID. A FormID that names a form that is not live is
-refused with a 409; the message says what to do: turn the form on, publish
-it first, or change it after a failed content check. That 409 is not stored
-for the idempotency key, so a retry with the same key runs again once the
-form is live.
+refused with a 409; the message says what to do: turn the form on, or
+publish it first. A form that AhaSend blocked answers the text of a failed
+content check; contact support about it. That 409 is not stored for the
+idempotency key, so a retry with the same key runs again once the form is
+live.
 
 	@param ctx context.Context - for authentication, logging, cancellation, deadlines, tracing, etc. Passed from http.Request or context.Background().
 	@param accountId Account ID
@@ -149,8 +150,9 @@ UpdateList Update List
 # Partially updates one account-scoped list
 
 Returns 409 when the request changes OptIn or FormID to a form that is not
-live; the message says what to do: turn the form on, publish it first, or
-change it after a failed content check.
+live; the message says what to do: turn the form on, or publish it first.
+A form that AhaSend blocked answers the text of a failed content check;
+contact support about it.
 
 	@param ctx context.Context - for authentication, logging, cancellation, deadlines, tracing, etc. Passed from http.Request or context.Background().
 	@param accountId Account ID

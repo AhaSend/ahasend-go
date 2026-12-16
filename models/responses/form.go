@@ -156,8 +156,8 @@ type FormDesign struct {
 	// ImagePlace is common.FormImagePlaceBehind or
 	// common.FormImagePlaceBeside.
 	ImagePlace string `json:"image_place"`
-	// ImageShade is how much the picture behind the form is darkened, in
-	// percent, from 0 to 90.
+	// ImageShade is how much the background color covers the picture behind
+	// the form, in percent, from 0 to 90.
 	ImageShade int `json:"image_shade"`
 	// Logo is the address in the account's media library of the logo, nil
 	// for none, kept as Image is.

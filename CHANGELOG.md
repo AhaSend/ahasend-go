@@ -53,8 +53,9 @@ this project adheres to [Semantic Versioning](https://semver.org/).
   whose form cannot send.
 - `DeleteDomain`, `DeleteList` and `DeleteContactField` document the 409 while sign-up forms use
   the resource. `DeleteContact` documents that the contact's consent records stay.
-- `common.WebhookOriginRecipient` and `webhooks.OriginRecipient` document that a sign-up with a
-  form, when it is confirmed or joins at once with single opt-in, has the recipient origin.
+- `common.WebhookOriginRecipient` and `webhooks.OriginRecipient` document that a choice of lists
+  on the preference page, and a sign-up with a form when it is confirmed or joins at once with
+  single opt-in, have the recipient origin.
 - `common.AutomationAddToListStep` documents that the step adds the contact as `confirmed`, with
   no confirmation email, also on a double opt-in list, and that a contact already on the list
   keeps its status.

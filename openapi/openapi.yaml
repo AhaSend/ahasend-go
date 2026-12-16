@@ -4397,8 +4397,7 @@ components:
       type: object
       additionalProperties: false
       description: |
-        A static, private container of contacts, and the unit a campaign
-        targets.
+        A static container of contacts, and the unit a campaign targets.
       required:
         - object
         - id
@@ -5107,7 +5106,7 @@ components:
             When the email went out: the first send, and each send that the
             person asked for with "send again" on the page after a sign-up of
             a form. When no send is known to have gone out, for example
-            because the answer of the mail server was lost, it holds one time
+            because the send could not be confirmed, it holds one time
             instead: when the first send was first tried, or when it was
             queued if it was never tried. It is empty for a record with no
             send.
@@ -5461,7 +5460,7 @@ components:
           type: integer
           minimum: 0
           maximum: 90
-          description: 'How much the picture behind the form is darkened, in percent'
+          description: 'How much the background color covers the picture behind the form, in percent'
         logo:
           type: [string, 'null']
           format: uri
@@ -5735,7 +5734,7 @@ components:
           type: [integer, 'null']
           minimum: 0
           maximum: 90
-          description: 'How much the picture behind the form is darkened, in percent'
+          description: 'How much the background color covers the picture behind the form, in percent'
         logo:
           type: [string, 'null']
           format: uri
@@ -8962,12 +8961,12 @@ components:
       description: |
         Who made a change that a contact or suppression event reports:
         `recipient` for the contact or recipient, through an unsubscribe link,
-        a one-click unsubscribe, a spam complaint, or a sign-up with a form,
-        when they confirm it or it joins at once with single opt-in; `api` for
-        you, through the AhaSend API; `dashboard` for you, through the AhaSend
-        dashboard; `system` for AhaSend, for example after a bounce, an expired
-        message or an email validation, or when AhaSend support makes the
-        change.
+        a one-click unsubscribe, a choice of lists on the preference page, a
+        spam complaint, or a sign-up with a form, when they confirm it or it
+        joins at once with single opt-in; `api` for you, through the AhaSend
+        API; `dashboard` for you, through the AhaSend dashboard; `system` for
+        AhaSend, for example after a bounce, an expired message or an email
+        validation, or when AhaSend support makes the change.
 
     Webhook:
       type: object
@@ -19595,8 +19594,9 @@ paths:
 
         A `form_id` that names a form that is not live is refused with a 409
         that carries no idempotency headers. The message says what to do: turn
-        the form on, publish it first, or change it after a failed content
-        check.
+        the form on, or publish it first. A form that AhaSend blocked
+        (`publish.status` `blocked`) answers the text of a failed content
+        check; contact support about it.
 
         The optional `Idempotency-Key` follows the ordinary 24-hour v2 replay
         contract. An identical request replays the same status and semantically
@@ -19951,8 +19951,9 @@ paths:
         '409':
           description: |
             The request changes `opt_in` or `form_id` to a form that is not
-            live. The message says what to do: turn the form on, publish it
-            first, or change it after a failed content check.
+            live. The message says what to do: turn the form on, or publish it
+            first. A form that AhaSend blocked answers the text of a failed
+            content check; contact support about it.
           content:
             application/json:
               schema:
