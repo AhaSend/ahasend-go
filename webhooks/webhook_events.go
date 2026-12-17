@@ -188,18 +188,18 @@ const (
 	ClassificationUncategorized        DeliveryAttemptClassification = "Uncategorized"
 )
 
-// DeliveryAttempt holds the diagnostics for a single delivery attempt: the SMTP
-// status code recorded for it, the response text, and — on failures — the
-// bucket the bounce classifier assigned.
+// DeliveryAttempt holds the diagnostics for a single delivery attempt, or those
+// from the DSN of an out-of-band bounce: the SMTP status code recorded for it,
+// the response text, and — on failures — the bucket the bounce classifier
+// assigned.
 //
 // Absence is normal rather than an error. Today message.delivered,
 // message.bounced, and message.transient_error carry an attempt, and only when
-// an SMTP attempt was actually recorded; retry exhaustion, out-of-band bounces
-// where the DSN arrives after the destination already accepted the message,
-// non-SMTP routing, and empty responses all arrive without one. That list is
-// not closed. A nil pointer covers both a missing field and an explicit null,
-// which mean the same thing, so check for nil before reading and never treat
-// the absence as a failure.
+// an SMTP result was actually recorded; retry exhaustion, non-SMTP routing, and
+// empty responses all arrive without one. That list is not closed. A nil
+// pointer covers both a missing field and an explicit null, which mean the same
+// thing, so check for nil before reading and never treat the absence as a
+// failure.
 //
 // Sandbox sends are the exception to the non-SMTP case: rather than omitting
 // the object they synthesize a representative one. On sandbox deliveries and
@@ -575,9 +575,11 @@ func (e *MessageFailedEvent) GetTimestamp() time.Time { return e.Timestamp }
 // MessageBouncedEvent is triggered when a message reaches a bounced outcome,
 // which covers two cases: an immediate permanent SMTP rejection, and an
 // out-of-band delivery status notification arriving after the destination had
-// already accepted the message. They differ in what they carry — a direct
-// rejection normally includes Data.DeliveryAttempt, while an out-of-band bounce
-// describes no single SMTP attempt and so carries none.
+// already accepted the message. In both cases Data describes the message that
+// bounced: Data.ID is the ID of the message you sent, not of the notification.
+// Data.DeliveryAttempt normally gives the reason — the server's response for a
+// direct rejection, and the result stated in the notification, without a
+// Command, for an out-of-band bounce.
 type MessageBouncedEvent struct {
 	Type      string           `json:"type"`
 	WebhookID *string          `json:"webhook_id,omitempty"`
