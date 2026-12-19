@@ -193,6 +193,15 @@ type AutomationStepVisit struct {
 	Exit *string `json:"exit"`
 	// Outcome is one of the common.AutomationOutcome constants.
 	Outcome string `json:"outcome"`
+	// Cause is why the run ended, one of the common.AutomationCause
+	// constants, for the outcome common.AutomationOutcomeExited. It is nil for
+	// every other outcome, and for the visits from before AhaSend recorded
+	// causes.
+	Cause *string `json:"cause"`
+	// Event is the event name of the cause common.AutomationCauseExitRule,
+	// such as "order.cancelled" or "segment.exited", nil for every other
+	// cause.
+	Event *string `json:"event"`
 	// Detail is what the step reports of the visit, such as why an email was
 	// not sent, nil when it reports nothing.
 	Detail map[string]any `json:"detail"`
@@ -265,6 +274,14 @@ type AutomationSimulatedStep struct {
 	Exit *string `json:"exit"`
 	// Outcome is one of the common.AutomationOutcome constants.
 	Outcome string `json:"outcome"`
+	// Cause is why the run would end, one of the common.AutomationCause
+	// constants, for the outcome common.AutomationOutcomeExited, nil for every
+	// other outcome.
+	Cause *string `json:"cause"`
+	// Event is the event name of the cause common.AutomationCauseExitRule,
+	// such as "order.cancelled" or "segment.exited", nil for every other
+	// cause.
+	Event *string `json:"event"`
 	// Detail is what the step would have done, such as the email that it
 	// would have sent, nil when it reports nothing.
 	Detail map[string]any `json:"detail"`
@@ -296,36 +313,52 @@ type AutomationStepStatistics struct {
 	// InStep counts the live runs in the step now, active or paused, which no
 	// window bounds.
 	InStep *int `json:"in_step"`
-	// Exits counts the visits of the step by exit and outcome; with a window,
-	// those that left the step in it. It is nil when not read in time.
+	// Exits counts the visits of the step by exit, outcome and cause; with a
+	// window, those that left the step in it. It is nil when not read in
+	// time.
 	Exits []AutomationExitCount `json:"exits"`
 	// Messages holds the email counts of a send_email step. It is nil for
 	// every other step, and when not read in time.
 	Messages *AutomationMessageCounts `json:"messages"`
 }
 
-// AutomationExitCount represents the visits of a step with one exit and
-// outcome.
+// AutomationExitCount represents the visits of a step with one exit, outcome
+// and cause.
 type AutomationExitCount struct {
 	// Exit is the exit that the runs left by, nil for the runs that ended in
 	// the step.
 	Exit *string `json:"exit"`
 	// Outcome is one of the common.AutomationOutcome constants.
 	Outcome string `json:"outcome"`
-	// Count counts the visits with this exit and outcome.
+	// Cause is why the runs ended, one of the common.AutomationCause
+	// constants, for the outcome common.AutomationOutcomeExited. It is nil for
+	// every other outcome, and for the visits from before AhaSend recorded
+	// causes.
+	Cause *string `json:"cause"`
+	// Event is the event name of the cause common.AutomationCauseExitRule,
+	// such as "order.cancelled" or "segment.exited", nil for every other
+	// cause.
+	Event *string `json:"event"`
+	// Count counts the visits with this exit, outcome and cause.
 	Count int `json:"count"`
 }
 
 // AutomationMessageCounts represents the email counts of a send_email step,
-// of the emails of its runs that are not test runs. Opens and clicks count
-// events, so one email can add more than one, and are not fully accurate:
-// AhaSend makes a reasonable effort to filter out bots and scanners.
+// of the emails of its runs that are not test runs. Each count has the name of
+// its count in EmailStatisticsTotals. Opens and clicks count events, so one
+// email can add more than one, and are not fully accurate: AhaSend makes a
+// reasonable effort to filter out bots and scanners.
 type AutomationMessageCounts struct {
 	ReceptionCount  int64 `json:"reception_count"`
 	DeliveredCount  int64 `json:"delivered_count"`
 	BouncedCount    int64 `json:"bounced_count"`
 	SuppressedCount int64 `json:"suppressed_count"`
 	ComplainedCount int64 `json:"complained_count"`
-	OpenedCount     int64 `json:"opened_count"`
-	ClickedCount    int64 `json:"clicked_count"`
+	// UnsubscribedCount counts the recipients who unsubscribed through the
+	// unsubscribe link of an email of the step or their mail program's
+	// unsubscribe button. A recipient counts once for each email, unless they
+	// subscribe again and unsubscribe again.
+	UnsubscribedCount int64 `json:"unsubscribed_count"`
+	OpenedCount       int64 `json:"opened_count"`
+	ClickedCount      int64 `json:"clicked_count"`
 }

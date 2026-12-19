@@ -312,7 +312,7 @@ func handleMessageClicked(event *webhooks.MessageClickedEvent) error {
 }
 
 func handleMessageUnsubscribed(event *webhooks.MessageUnsubscribedEvent) error {
-	log.Printf("👋 Recipient unsubscribed from a campaign email:")
+	log.Printf("👋 Recipient unsubscribed from an email:")
 	log.Printf("  Email: %s", event.Data.Recipient)
 	if event.Data.Unsubscribe != nil {
 		log.Printf("  Method: %s", event.Data.Unsubscribe.Method)
@@ -328,6 +328,13 @@ func handleMessageUnsubscribed(event *webhooks.MessageUnsubscribedEvent) error {
 	if event.Data.SegmentID != nil {
 		log.Printf("  Segment: %s", *event.Data.SegmentID)
 	}
+	// AutomationID and StepID are set for an email of an automation.
+	if event.Data.AutomationID != nil {
+		log.Printf("  Automation: %s", *event.Data.AutomationID)
+	}
+	if event.Data.StepID != nil {
+		log.Printf("  Step: %s", *event.Data.StepID)
+	}
 
 	// The event repeats for every unsubscribe request AhaSend accepts, so
 	// drop repeats by event type and Data.ID.
@@ -338,12 +345,12 @@ func handleMessageUnsubscribed(event *webhooks.MessageUnsubscribedEvent) error {
 }
 
 func handleMessageComplained(event *webhooks.MessageComplainedEvent) error {
-	log.Printf("🚩 Campaign email reported as spam:")
+	log.Printf("🚩 Email reported as spam:")
 	log.Printf("  Email: %s", event.Data.Recipient)
 	logComplaint(event.Data.Complaint)
 
 	// TODO: Add your business logic here
-	// For example, review the campaign's content and audience
+	// For example, review the email's content and audience
 
 	return nil
 }
@@ -512,6 +519,9 @@ func handleContactMembership(title string, data webhooks.ContactListEventData) e
 	if data.CampaignID != nil {
 		log.Printf("  Campaign: %s", *data.CampaignID)
 	}
+	if data.AutomationID != nil {
+		log.Printf("  Automation: %s", *data.AutomationID)
+	}
 
 	// TODO: Add your business logic here
 	// For example, sync the membership to your CRM
@@ -520,7 +530,7 @@ func handleContactMembership(title string, data webhooks.ContactListEventData) e
 }
 
 func handleContactComplained(event *webhooks.ContactComplainedEvent) error {
-	if err := handleContactMembership("Contact reported a campaign email as spam", event.Data); err != nil {
+	if err := handleContactMembership("Contact reported an email as spam", event.Data); err != nil {
 		return err
 	}
 	logComplaint(event.Data.Complaint)

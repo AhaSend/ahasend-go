@@ -100,13 +100,43 @@ const (
 //     an update_contact step that changed nothing; the visit's detail says
 //     why.
 //   - AutomationOutcomeFailed: the step failed for good, which ended the run.
-//   - AutomationOutcomeExited: an exit step, an exit rule, a built-in exit or
-//     a cancel ended the run in the step.
+//   - AutomationOutcomeExited: an exit step, an exit rule, a built-in exit, an
+//     email that the contact could not get, or a cancel ended the run in the
+//     step; the visit's cause says which.
 const (
 	AutomationOutcomeDone    = "done"
 	AutomationOutcomeSkipped = "skipped"
 	AutomationOutcomeFailed  = "failed"
 	AutomationOutcomeExited  = "exited"
+)
+
+// Causes of a visit with the outcome AutomationOutcomeExited: why the run
+// ended. A visit with another outcome has no cause, and so do the visits from
+// before AhaSend recorded causes.
+//
+//   - AutomationCauseUnsubscribed: the contact unsubscribed, which ends a run
+//     of a marketing automation by its built-in exit.
+//   - AutomationCauseComplained: the contact reported an email as spam, which
+//     ends a run of a marketing automation by its built-in exit.
+//   - AutomationCauseRemovedFromList: the contact left the run's list, which
+//     ends a run of a marketing automation by its built-in exit.
+//   - AutomationCauseExitRule: an exit rule of an event or of a segment; the
+//     visit's event names its event, such as "order.cancelled" or
+//     "segment.exited".
+//   - AutomationCauseExitStep: an exit step.
+//   - AutomationCauseNotSent: an email step whose contact could not get the
+//     email, when the step's next names no step for AutomationNextNotSent.
+//   - AutomationCauseCancelled: a cancel of the run, in the dashboard or by
+//     CancelAutomationRun or CancelAutomationRuns, or a test run that stayed
+//     in one step for 7 days.
+const (
+	AutomationCauseUnsubscribed    = "unsubscribed"
+	AutomationCauseComplained      = "complained"
+	AutomationCauseRemovedFromList = "removed_from_list"
+	AutomationCauseExitRule        = "exit_rule"
+	AutomationCauseExitStep        = "exit_step"
+	AutomationCauseNotSent         = "not_sent"
+	AutomationCauseCancelled       = "cancelled"
 )
 
 // Automation trigger types. An exit rule takes AutomationTriggerTypeEvent or

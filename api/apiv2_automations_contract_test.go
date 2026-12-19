@@ -473,6 +473,15 @@ func TestOpenAPIAutomationEventAndContactFieldEnumsMatchConstants(t *testing.T) 
 		common.AutomationOutcomeFailed,
 		common.AutomationOutcomeExited,
 	}
+	causes := []string{
+		common.AutomationCauseUnsubscribed,
+		common.AutomationCauseComplained,
+		common.AutomationCauseRemovedFromList,
+		common.AutomationCauseExitRule,
+		common.AutomationCauseExitStep,
+		common.AutomationCauseNotSent,
+		common.AutomationCauseCancelled,
+	}
 	matches := []string{common.AutomationMatchAll, common.AutomationMatchAny}
 	segmentOn := []string{common.AutomationOnEntered, common.AutomationOnExited}
 	contactFieldTypes := []string{
@@ -531,6 +540,9 @@ func TestOpenAPIAutomationEventAndContactFieldEnumsMatchConstants(t *testing.T) 
 		{name: "AutomationStepVisit.outcome", spec: enum("AutomationStepVisit", "outcome"), constants: outcomes},
 		{name: "AutomationSimulatedStep.outcome", spec: enum("AutomationSimulatedStep", "outcome"), constants: outcomes},
 		{name: "AutomationExitCount.outcome", spec: enum("AutomationExitCount", "outcome"), constants: outcomes},
+		{name: "AutomationStepVisit.cause", spec: enum("AutomationStepVisit", "cause"), constants: causes},
+		{name: "AutomationSimulatedStep.cause", spec: enum("AutomationSimulatedStep", "cause"), constants: causes},
+		{name: "AutomationExitCount.cause", spec: enum("AutomationExitCount", "cause"), constants: causes},
 		{name: "TestAutomationRequest.version", spec: enum("TestAutomationRequest", "version"), constants: []string{
 			common.AutomationVersionDraft,
 			common.AutomationVersionPublished,
@@ -1110,6 +1122,12 @@ func TestAutomationsAPIEmitsDeclaredTransport(t *testing.T) {
 	rawEmail := "a/b+Tag@Example.COM"
 	escapedEmail := "a%2Fb+Tag@Example.COM"
 	runsPage := `{"object":"list","data":[` + automationRunResponseFixture + `],"pagination":{"has_more":false,"next_cursor":null,"previous_cursor":null}}`
+	// exitedRun is the run of automationRunResponseFixture after an exit rule
+	// on order.cancelled ended it in its wait step, without its closing brace.
+	exitedRun := strings.NewReplacer(
+		`"status":"active"`, `"status":"exited"`,
+		`"ended_at":null`, `"ended_at":"2026-12-01T12:00:00Z"`,
+	).Replace(automationRunResponseFixture[:len(automationRunResponseFixture)-1])
 
 	assertAutomation := func(t *testing.T, result any) {
 		automation := result.(*responses.Automation)
@@ -1199,7 +1217,7 @@ func TestAutomationsAPIEmitsDeclaredTransport(t *testing.T) {
 			method:         http.MethodPost,
 			path:           automationsPath + "/simulate",
 			status:         http.StatusOK,
-			response:       `{"object":"automation_simulation","status":"completed","reason":null,"steps":[{"step_id":"check","step_type":"condition","entered_at":"2026-12-01T10:00:00Z","left_at":"2026-12-01T10:00:00Z","exit":"true","outcome":"done","detail":{}}],"data":{"trigger":{"data":{"order_id":"A-1042"}}}}`,
+			response:       `{"object":"automation_simulation","status":"exited","reason":"Order already paid","steps":[{"step_id":"check","step_type":"condition","entered_at":"2026-12-01T10:00:00Z","left_at":"2026-12-01T10:00:00Z","exit":"true","outcome":"done","cause":null,"event":null,"detail":{}},{"step_id":"stop","step_type":"exit","entered_at":"2026-12-01T10:00:00Z","left_at":"2026-12-01T10:00:00Z","exit":null,"outcome":"exited","cause":"exit_step","event":null,"detail":null}],"data":{"trigger":{"data":{"order_id":"A-1042"}}}}`,
 			idempotencyKey: "simulate-automation",
 			wantBody:       `{"type":"transactional","definition":` + definitionJSON + `,"email":"ada@example.com","trigger_position":0,"data":{"order_id":"A-1042"}}`,
 			call: func(client *APIClient) (any, *http.Response, error) {
@@ -1213,10 +1231,16 @@ func TestAutomationsAPIEmitsDeclaredTransport(t *testing.T) {
 			},
 			assertResult: func(t *testing.T, result any) {
 				simulation := result.(*responses.AutomationSimulation)
-				assert.Equal(t, common.AutomationRunStatusCompleted, simulation.Status)
-				require.Len(t, simulation.Steps, 1)
+				assert.Equal(t, common.AutomationRunStatusExited, simulation.Status)
+				require.Len(t, simulation.Steps, 2)
 				require.NotNil(t, simulation.Steps[0].Exit)
 				assert.Equal(t, common.AutomationNextTrue, *simulation.Steps[0].Exit)
+				assert.Nil(t, simulation.Steps[0].Cause)
+				assert.Nil(t, simulation.Steps[0].Event)
+				assert.Equal(t, common.AutomationOutcomeExited, simulation.Steps[1].Outcome)
+				require.NotNil(t, simulation.Steps[1].Cause)
+				assert.Equal(t, common.AutomationCauseExitStep, *simulation.Steps[1].Cause)
+				assert.Nil(t, simulation.Steps[1].Event)
 			},
 		},
 		{
@@ -1394,6 +1418,42 @@ func TestAutomationsAPIEmitsDeclaredTransport(t *testing.T) {
 			},
 		},
 		{
+			name:     "get automation statistics with email counts and exit causes",
+			method:   http.MethodGet,
+			path:     automationPath + "/statistics",
+			status:   http.StatusOK,
+			response: `{"object":"automation_statistics","automation_id":"eeeeeeee-eeee-4eee-8eee-eeeeeeeeeeee","steps":[{"step_id":"welcome","step_type":"send_email","entered":6,"in_step":0,"exits":[{"exit":"default","outcome":"done","cause":null,"event":null,"count":5},{"exit":null,"outcome":"exited","cause":"not_sent","event":null,"count":1}],"messages":{"reception_count":5,"delivered_count":5,"bounced_count":0,"suppressed_count":0,"complained_count":0,"unsubscribed_count":2,"opened_count":4,"clicked_count":1}},{"step_id":"wait","step_type":"delay","entered":5,"in_step":2,"exits":[{"exit":"default","outcome":"done","cause":null,"event":null,"count":1},{"exit":null,"outcome":"exited","cause":"exit_rule","event":"order.cancelled","count":2}],"messages":null}]}`,
+			call: func(client *APIClient) (any, *http.Response, error) {
+				return client.AutomationsAPI.GetAutomationStatistics(context.Background(), contractAccountID, contractAutomationID, requests.GetAutomationStatisticsParams{})
+			},
+			assertResult: func(t *testing.T, result any) {
+				statistics := result.(*responses.AutomationStatistics)
+				require.Len(t, statistics.Steps, 2)
+
+				welcome := statistics.Steps[0]
+				require.NotNil(t, welcome.Messages)
+				assert.Equal(t, responses.AutomationMessageCounts{
+					ReceptionCount: 5, DeliveredCount: 5, UnsubscribedCount: 2, OpenedCount: 4, ClickedCount: 1,
+				}, *welcome.Messages)
+				require.Len(t, welcome.Exits, 2)
+				assert.Nil(t, welcome.Exits[0].Cause)
+				assert.Nil(t, welcome.Exits[0].Event)
+				require.NotNil(t, welcome.Exits[1].Cause)
+				assert.Equal(t, common.AutomationCauseNotSent, *welcome.Exits[1].Cause)
+				assert.Nil(t, welcome.Exits[1].Event)
+
+				wait := statistics.Steps[1]
+				require.Len(t, wait.Exits, 2)
+				assert.Nil(t, wait.Exits[1].Exit)
+				assert.Equal(t, common.AutomationOutcomeExited, wait.Exits[1].Outcome)
+				require.NotNil(t, wait.Exits[1].Cause)
+				assert.Equal(t, common.AutomationCauseExitRule, *wait.Exits[1].Cause)
+				require.NotNil(t, wait.Exits[1].Event)
+				assert.Equal(t, "order.cancelled", *wait.Exits[1].Event)
+				assert.Equal(t, 2, wait.Exits[1].Count)
+			},
+		},
+		{
 			name:      "get automation statistics of a window",
 			method:    http.MethodGet,
 			path:      automationPath + "/statistics",
@@ -1461,16 +1521,25 @@ func TestAutomationsAPIEmitsDeclaredTransport(t *testing.T) {
 			method:   http.MethodGet,
 			path:     runPath,
 			status:   http.StatusOK,
-			response: automationRunResponseFixture[:len(automationRunResponseFixture)-1] + `,"visits":[{"step_id":"check","step_type":"condition","seq":1,"entered_at":"2026-12-01T10:00:00Z","left_at":"2026-12-01T10:00:00Z","clock_at":null,"exit":"true","outcome":"done","detail":{},"message_id":null}]}`,
+			response: exitedRun + `,"visits":[{"step_id":"check","step_type":"condition","seq":1,"entered_at":"2026-12-01T10:00:00Z","left_at":"2026-12-01T10:00:00Z","clock_at":null,"exit":"true","outcome":"done","cause":null,"event":null,"detail":{},"message_id":null},{"step_id":"wait","step_type":"delay","seq":2,"entered_at":"2026-12-01T10:00:00Z","left_at":"2026-12-01T12:00:00Z","clock_at":null,"exit":null,"outcome":"exited","cause":"exit_rule","event":"order.cancelled","detail":null,"message_id":null}]}`,
 			call: func(client *APIClient) (any, *http.Response, error) {
 				return client.AutomationsAPI.GetAutomationRun(context.Background(), contractAccountID, contractAutomationID, contractRunID)
 			},
 			assertResult: func(t *testing.T, result any) {
 				run := result.(*responses.AutomationRunDetail)
 				assert.Equal(t, contractRunID, run.ID)
-				require.Len(t, run.Visits, 1)
+				assert.Equal(t, common.AutomationRunStatusExited, run.Status)
+				require.NotNil(t, run.EndedAt)
+				require.Len(t, run.Visits, 2)
 				assert.Equal(t, common.AutomationStepTypeCondition, run.Visits[0].StepType)
 				assert.Nil(t, run.Visits[0].MessageID)
+				assert.Nil(t, run.Visits[0].Cause)
+				assert.Nil(t, run.Visits[0].Event)
+				assert.Equal(t, common.AutomationOutcomeExited, run.Visits[1].Outcome)
+				require.NotNil(t, run.Visits[1].Cause)
+				assert.Equal(t, common.AutomationCauseExitRule, *run.Visits[1].Cause)
+				require.NotNil(t, run.Visits[1].Event)
+				assert.Equal(t, "order.cancelled", *run.Visits[1].Event)
 			},
 		},
 		{

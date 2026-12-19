@@ -5,7 +5,11 @@ import (
 )
 
 // MessageEventData contains the common data for message webhook events.
-// For a campaign message, From includes the sender's name, as "Name <address>".
+// Transactional email, campaign email and the email of an automation send the
+// same message events with the same data. The events of a campaign message
+// also carry CampaignID, ListID and SegmentID, and those of an email of an
+// automation AutomationID and StepID. For a campaign message, From includes
+// the sender's name, as "Name <address>".
 type MessageEventData struct {
 	AccountID string `json:"account_id"`
 	Event     string `json:"event"`
@@ -37,10 +41,12 @@ type MessageEventData struct {
 	// DeliveryAttempt.
 	DeliveryAttempt *DeliveryAttempt `json:"delivery_attempt,omitempty"`
 	// Unsubscribe says how the recipient unsubscribed. It is set only on
-	// message.unsubscribed and is nil on every other message event.
+	// message.unsubscribed, which transactional email, campaign email and the
+	// email of an automation send, and is nil on every other message event.
 	Unsubscribe *WebhookUnsubscribe `json:"unsubscribe,omitempty"`
 	// Complaint is the spam complaint report. It is set only on
-	// message.complained and is nil on every other message event.
+	// message.complained, which transactional email, campaign email and the
+	// email of an automation send, and is nil on every other message event.
 	Complaint *WebhookComplaint `json:"complaint,omitempty"`
 	// CampaignID is the campaign that sent the message. It is set only on the
 	// events of a campaign message and is nil for a transactional message.
@@ -55,12 +61,20 @@ type MessageEventData struct {
 	// through a segment, and on the events of a transactional message. A JSON
 	// null and a missing field both decode to nil.
 	SegmentID *string `json:"segment_id,omitempty"`
+	// AutomationID is the automation that sent the message. It is set only on
+	// the events of an email of an automation, and is nil on those of a test
+	// email of one step, of a run that TestAutomation started, and of a test
+	// webhook.
+	AutomationID *string `json:"automation_id,omitempty"`
+	// StepID is the ID of the automation's step that sent the message. It is
+	// set only on the events that carry AutomationID.
+	StepID *string `json:"step_id,omitempty"`
 }
 
 // MessageClickedEventData contains data specific to message clicked events.
 // For a campaign message, From includes the sender's name, as "Name <address>".
-// ID, MessageIDHeader, CampaignID, ListID, and SegmentID follow the same rules
-// as on MessageEventData.
+// ID, MessageIDHeader, CampaignID, ListID, SegmentID, AutomationID, and StepID
+// follow the same rules as on MessageEventData.
 type MessageClickedEventData struct {
 	AccountID       string  `json:"account_id"`
 	Event           string  `json:"event"`
@@ -76,6 +90,8 @@ type MessageClickedEventData struct {
 	CampaignID      *string `json:"campaign_id,omitempty"`
 	ListID          *string `json:"list_id,omitempty"`
 	SegmentID       *string `json:"segment_id,omitempty"`
+	AutomationID    *string `json:"automation_id,omitempty"`
+	StepID          *string `json:"step_id,omitempty"`
 }
 
 // UnsubscribeMethod says how a recipient unsubscribed.
@@ -462,6 +478,12 @@ type ContactEventData struct {
 	// SegmentID is the segment through which that campaign reached the
 	// recipient, when the campaign was sent to a segment. It is nil otherwise.
 	SegmentID *string `json:"segment_id,omitempty"`
+	// AutomationID is the automation whose email caused the change, when a
+	// recipient unsubscribed from a marketing email of an automation or
+	// reported it as spam, also when a run that Test Automation started sent
+	// the email. It is nil otherwise. It can be nil when AhaSend cannot find
+	// the record of the email's send, for example after that record expired.
+	AutomationID *string `json:"automation_id,omitempty"`
 	// Contact is the contact as it was right after the change, or right
 	// before the delete for contact.deleted.
 	Contact Contact `json:"contact"`
@@ -506,8 +528,9 @@ type ContactListEventData struct {
 	// List is the list of the membership. It is nil when the event is about
 	// the contact's unsubscribe from all lists: contact.unsubscribed when it is
 	// set, contact.subscribed when it is cleared, and contact.complained for a
-	// complaint about a campaign sent to a segment. A JSON null and a missing
-	// field both decode to nil.
+	// complaint about a campaign sent to a segment or about a marketing email
+	// of an automation whose run has no list. A JSON null and a missing field
+	// both decode to nil.
 	List *WebhookList `json:"list"`
 	// ListContact is the membership as it was right after the change, or
 	// right before the removal for contact.removed_from_list. It is nil when
@@ -621,9 +644,16 @@ type MessageClickedEvent struct {
 func (e *MessageClickedEvent) GetType() string         { return e.Type }
 func (e *MessageClickedEvent) GetTimestamp() time.Time { return e.Timestamp }
 
-// MessageUnsubscribedEvent is triggered when the recipient of a campaign email
+// MessageUnsubscribedEvent is triggered when the recipient of an email
 // unsubscribes through its unsubscribe link or through the one-click
-// unsubscribe of their email client. Data.Unsubscribe says which.
+// unsubscribe of their email client. Data.Unsubscribe says which. It is sent
+// for transactional email, campaign email and the email of an automation. On
+// the unsubscribe page of a campaign email or of an automation's marketing
+// email, leaving the email's list or all lists sends it, and leaving only
+// other lists does not. The unsubscribe link of a transactional email sent
+// before AhaSend sent this event for transactional email names no message: an
+// unsubscribe through it suppresses the recipient, but sends no
+// message.unsubscribed.
 //
 // It is sent for every unsubscribe request that AhaSend accepts for the
 // message, also when the recipient is already unsubscribed or suppressed, so
@@ -641,8 +671,9 @@ func (e *MessageUnsubscribedEvent) GetType() string         { return e.Type }
 func (e *MessageUnsubscribedEvent) GetTimestamp() time.Time { return e.Timestamp }
 
 // MessageComplainedEvent is triggered when the recipient's mailbox provider
-// reports a campaign email as spam through its feedback loop. Data.Complaint
-// is the report.
+// reports an email as spam through its feedback loop. Data.Complaint is the
+// report. It is sent for transactional email, campaign email and the email of
+// an automation.
 //
 // It is sent for every complaint report that AhaSend matches to the message,
 // also when the recipient is already unsubscribed or suppressed, so drop
@@ -798,8 +829,13 @@ func (e *ContactSubscribedEvent) GetTimestamp() time.Time { return e.Timestamp }
 // status becomes unsubscribed, or when the contact's unsubscribe from all lists
 // is set. In the second case Data.List and Data.ListContact are nil. A
 // recipient who unsubscribes from a campaign email sends it with
-// OriginRecipient and Data.CampaignID. A recipient of a campaign sent to a
-// segment unsubscribes from all lists, and Data.SegmentID is then set too.
+// OriginRecipient and Data.CampaignID, and one who unsubscribes from a
+// marketing email of an automation with OriginRecipient and
+// Data.AutomationID. Leaving another list on the unsubscribe page of such an
+// email sends it without either. A recipient of a campaign sent to a segment
+// unsubscribes from all lists, and Data.SegmentID is then set too. The
+// unsubscribe link of an automation's email leaves the run's list, or all
+// lists when the run has no list.
 type ContactUnsubscribedEvent struct {
 	Type      string               `json:"type"`
 	WebhookID *string              `json:"webhook_id,omitempty"`
@@ -811,11 +847,14 @@ func (e *ContactUnsubscribedEvent) GetType() string         { return e.Type }
 func (e *ContactUnsubscribedEvent) GetTimestamp() time.Time { return e.Timestamp }
 
 // ContactComplainedEvent is triggered when a spam complaint about a campaign
-// email changes the contact's membership of the campaign's list to
-// complained, or is recorded for a recipient of a campaign sent to a segment.
-// In the second case Data.List and Data.ListContact are nil, and the event is
-// sent also when the contact is already unsubscribed; Data.Contact.Unsubscribed
-// says whether the contact is unsubscribed from all lists after the complaint.
+// email or a marketing email of an automation changes the contact's
+// membership of the email's list to complained, or is recorded for a
+// recipient of a campaign sent to a segment or of an automation's run without
+// a list. In the second case Data.List and Data.ListContact are nil, and the
+// event is sent also when the contact is already unsubscribed;
+// Data.Contact.Unsubscribed says whether the contact is unsubscribed from all
+// lists after the complaint. Data.CampaignID or Data.AutomationID names the
+// campaign or the automation of the reported email.
 type ContactComplainedEvent struct {
 	Type      string               `json:"type"`
 	WebhookID *string              `json:"webhook_id,omitempty"`

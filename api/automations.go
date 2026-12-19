@@ -529,10 +529,10 @@ GetAutomationStatistics Get Automation Statistics
 
 # Returns the numbers of each step of the automation, of all its runs that are not test runs
 
-The numbers are the step's visits by exit and outcome, the runs in the step
-now, the runs that entered it, and for a send_email step the email counts
-of its emails. With FromTime or ToTime, each number but the runs in the step
-now counts what happened in that window.
+The numbers are the step's visits by exit, outcome and cause, the runs in
+the step now, the runs that entered it, and for a send_email step the email
+counts of its emails. With FromTime or ToTime, each number but the runs in
+the step now counts what happened in that window.
 
 Any count, Exits and Messages is nil when it is not read within 15 seconds,
 and Messages is also nil for a step that is not send_email, so check each for
