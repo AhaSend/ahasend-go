@@ -7485,6 +7485,8 @@ components:
         - clock_at
         - exit
         - outcome
+        - cause
+        - event
         - detail
         - message_id
       properties:
@@ -7524,8 +7526,34 @@ components:
               why. An email that the contact could not get leaves by
               `not_sent` as `done`, or ends the run as `exited`.
             - `failed`: the step failed for good, which ended the run.
-            - `exited`: an `exit` step, an `exit_on` rule, a built-in exit or
-              a cancel ended the run in the step.
+            - `exited`: an `exit` step, an `exit_on` rule, a built-in exit, an
+              email that the contact could not get, or a cancel ended the run
+              in the step; `cause` says which.
+        cause:
+          type: [string, 'null']
+          enum: [unsubscribed, complained, removed_from_list, exit_rule, exit_step, not_sent, cancelled, null]
+          description: |
+            Why the run ended, for the outcome `exited`:
+            - `unsubscribed`: the contact unsubscribed, which ends a run of a
+              marketing automation by its built-in exit.
+            - `complained`: the contact reported an email as spam, which ends
+              a run of a marketing automation by its built-in exit.
+            - `removed_from_list`: the contact left the run's list, which ends
+              a run of a marketing automation by its built-in exit.
+            - `exit_rule`: an `exit_on` rule, of an event or of a segment;
+              `event` names its event.
+            - `exit_step`: an `exit` step.
+            - `not_sent`: an email step whose contact could not get the email,
+              when the step's `next` names no step for `not_sent`.
+            - `cancelled`: a cancel of the run, in the dashboard or by Cancel
+              Automation Run or Cancel Automation Runs, or a test run that
+              stayed in one step for 7 days.
+
+            Null for every other outcome, and for the visits from before
+            AhaSend recorded causes.
+        event:
+          type: [string, 'null']
+          description: The event name of the cause `exit_rule`, such as `order.cancelled` or `segment.exited`. Null for every other cause.
         detail:
           type: [object, 'null']
           additionalProperties: true
@@ -7648,6 +7676,8 @@ components:
         - left_at
         - exit
         - outcome
+        - cause
+        - event
         - detail
       properties:
         step_id:
@@ -7671,6 +7701,13 @@ components:
           type: string
           enum: [done, skipped, failed, exited]
           description: The outcome of the visit, as `AutomationStepVisit.outcome` describes it
+        cause:
+          type: [string, 'null']
+          enum: [unsubscribed, complained, removed_from_list, exit_rule, exit_step, not_sent, cancelled, null]
+          description: Why the run would end, for the outcome `exited`, as `AutomationStepVisit.cause` describes it. Null for every other outcome.
+        event:
+          type: [string, 'null']
+          description: The event name of the cause `exit_rule`, such as `order.cancelled` or `segment.exited`. Null for every other cause.
         detail:
           type: [object, 'null']
           additionalProperties: true
@@ -7730,7 +7767,7 @@ components:
           description: The live runs in the step now, `active` or `paused`, which no window bounds
         exits:
           type: [array, 'null']
-          description: The visits of the step, counted by exit and outcome; with a window, those that left the step in it
+          description: The visits of the step, counted by exit, outcome and cause; with a window, those that left the step in it
           items:
             $ref: '#/components/schemas/AutomationExitCount'
         messages:
@@ -7745,6 +7782,8 @@ components:
       required:
         - exit
         - outcome
+        - cause
+        - event
         - count
       properties:
         exit:
@@ -7754,21 +7793,29 @@ components:
           type: string
           enum: [done, skipped, failed, exited]
           description: The outcome of the visits, as `AutomationStepVisit.outcome` describes it
+        cause:
+          type: [string, 'null']
+          enum: [unsubscribed, complained, removed_from_list, exit_rule, exit_step, not_sent, cancelled, null]
+          description: Why the runs ended, for the outcome `exited`, as `AutomationStepVisit.cause` describes it. Null for every other outcome, and for the visits from before AhaSend recorded causes.
+        event:
+          type: [string, 'null']
+          description: The event name of the cause `exit_rule`, such as `order.cancelled` or `segment.exited`. Null for every other cause.
         count:
           type: integer
           minimum: 0
-          description: The visits with this exit and outcome
+          description: The visits with this exit, outcome and cause
 
     AutomationMessageCounts:
       type: object
       additionalProperties: false
-      description: The email counts of a `send_email` step, of the emails of its runs that are not test runs, with the names of `EmailStatisticsTotals`
+      description: The email counts of a `send_email` step, of the emails of its runs that are not test runs. Each count has the name of its count in `EmailStatisticsTotals`.
       required:
         - reception_count
         - delivered_count
         - bounced_count
         - suppressed_count
         - complained_count
+        - unsubscribed_count
         - opened_count
         - clicked_count
       properties:
@@ -7797,6 +7844,11 @@ components:
           format: int64
           minimum: 0
           description: The spam complaints about the emails of the step
+        unsubscribed_count:
+          type: integer
+          format: int64
+          minimum: 0
+          description: The recipients who unsubscribed through the unsubscribe link of an email of the step or their mail program's unsubscribe button. A recipient counts once for each email.
         opened_count:
           type: integer
           format: int64
@@ -9749,6 +9801,7 @@ components:
         - bounced_count
         - suppressed_count
         - complained_count
+        - unsubscribed_count
         - deferred_count
         - opened_count
         - clicked_count
@@ -9778,6 +9831,11 @@ components:
           format: int64
           minimum: 0
           description: Spam complaints
+        unsubscribed_count:
+          type: integer
+          format: int64
+          minimum: 0
+          description: The recipients who unsubscribed through the unsubscribe link of an email or their mail program's unsubscribe button. A recipient counts once for each email.
         deferred_count:
           type: integer
           format: int64
@@ -26528,8 +26586,8 @@ paths:
       summary: Get Automation Statistics
       description: |
         Returns the numbers of each step of the automation, of all its runs
-        that are not test runs: the step's visits by exit and outcome, the
-        runs in the step now, the runs that entered it, and for a
+        that are not test runs: the step's visits by exit, outcome and cause,
+        the runs in the step now, the runs that entered it, and for a
         `send_email` step the email counts of its emails. The steps of the
         published version come first, in its order, then by ID the steps that
         only runs, visits and email counts of other versions name. Each
@@ -30596,6 +30654,7 @@ paths:
                   bounced_count: 1900
                   suppressed_count: 1250
                   complained_count: 12
+                  unsubscribed_count: 85
                   deferred_count: 2310
                   opened_count: 60210
                   clicked_count: 8400
@@ -30608,6 +30667,7 @@ paths:
                     bounced_count: 610
                     suppressed_count: 290
                     complained_count: 4
+                    unsubscribed_count: 27
                     deferred_count: 800
                     opened_count: 20100
                     clicked_count: 2800

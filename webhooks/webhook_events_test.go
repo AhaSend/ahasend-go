@@ -362,7 +362,7 @@ func TestMessageCampaignEventParsing(t *testing.T) {
 		}
 	})
 
-	t.Run("a transactional message has no campaign fields", func(t *testing.T) {
+	t.Run("a transactional message has no campaign or automation fields", func(t *testing.T) {
 		payload := messageEventPayload("message.delivered", "on_delivered", "")
 
 		data := GetMessageEventData(parseSigned(t, verifier, payload))
@@ -370,6 +370,8 @@ func TestMessageCampaignEventParsing(t *testing.T) {
 		assert.Nil(t, data.CampaignID)
 		assert.Nil(t, data.ListID)
 		assert.Nil(t, data.SegmentID)
+		assert.Nil(t, data.AutomationID)
+		assert.Nil(t, data.StepID)
 		assert.Nil(t, data.Unsubscribe)
 		assert.Nil(t, data.Complaint)
 	})
@@ -404,6 +406,96 @@ func TestMessageCampaignEventParsing(t *testing.T) {
 		require.NotNil(t, event.Data.ListID)
 		assert.Equal(t, "c3e1a9d2-7f4b-4e8a-b5c6-1d2e3f4a5b6c", *event.Data.ListID)
 		assert.Nil(t, event.Data.SegmentID)
+	})
+}
+
+// The automation and step of the automation email in the tests below.
+const (
+	testAutomationID = "6c1e2f3a-4b5c-4d6e-8f7a-9b0c1d2e3f4a"
+	testStepID       = "welcome"
+)
+
+func TestMessageAutomationEventParsing(t *testing.T) {
+	verifier, err := NewWebhookVerifier(testWebhookSecret)
+	require.NoError(t, err)
+
+	automationFields := fmt.Sprintf(`, "automation_id": %q, "step_id": %q`, testAutomationID, testStepID)
+
+	t.Run("message.delivered carries the automation and the step", func(t *testing.T) {
+		payload := messageEventPayload("message.delivered", "on_delivered", automationFields)
+
+		event, ok := parseSigned(t, verifier, payload).(*MessageDeliveredEvent)
+		require.True(t, ok)
+		require.NotNil(t, event.Data.AutomationID)
+		assert.Equal(t, testAutomationID, *event.Data.AutomationID)
+		require.NotNil(t, event.Data.StepID)
+		assert.Equal(t, testStepID, *event.Data.StepID)
+		assert.Nil(t, event.Data.CampaignID)
+		assert.Nil(t, event.Data.ListID)
+		assert.Nil(t, event.Data.SegmentID)
+	})
+
+	t.Run("message.clicked carries the automation and the step", func(t *testing.T) {
+		payload := fmt.Sprintf(`{
+			"type": "message.clicked",
+			"webhook_id": "abe11757-2886-4b55-96f1-0e0afc95795a",
+			"timestamp": "2024-05-06T10:20:16.687031577Z",
+			"data": {
+				"account_id": "4cdd7bdd-294e-4762-892f-83d40abf5a87",
+				"event": "on_clicked",
+				"from": "Example News <news@example.com>",
+				"recipient": "recipient@example.com",
+				"subject": "Welcome aboard",
+				"message_id_header": "<message-id-12345@localhost>",
+				"id": "019a0c3e-7c3e-7b2a-9d4e-5f6a7b8c9d0e",
+				"url": "https://example.com/landing-page",
+				"user_agent": "Mozilla/5.0",
+				"ip": "192.168.1.100",
+				"is_bot": false,
+				"automation_id": %q,
+				"step_id": %q
+			}
+		}`, testAutomationID, testStepID)
+
+		event, ok := parseSigned(t, verifier, payload).(*MessageClickedEvent)
+		require.True(t, ok)
+		require.NotNil(t, event.Data.AutomationID)
+		assert.Equal(t, testAutomationID, *event.Data.AutomationID)
+		require.NotNil(t, event.Data.StepID)
+		assert.Equal(t, testStepID, *event.Data.StepID)
+		assert.Nil(t, event.Data.CampaignID)
+	})
+
+	t.Run("message.unsubscribed carries the method, the automation and the step", func(t *testing.T) {
+		payload := messageEventPayload("message.unsubscribed", "on_unsubscribed", `,
+			"is_bot": false,
+			"unsubscribe": {"method": "link"}`+automationFields)
+
+		event, ok := parseSigned(t, verifier, payload).(*MessageUnsubscribedEvent)
+		require.True(t, ok)
+		require.NotNil(t, event.Data.Unsubscribe)
+		assert.Equal(t, UnsubscribeMethodLink, event.Data.Unsubscribe.Method)
+		require.NotNil(t, event.Data.AutomationID)
+		assert.Equal(t, testAutomationID, *event.Data.AutomationID)
+		require.NotNil(t, event.Data.StepID)
+		assert.Equal(t, testStepID, *event.Data.StepID)
+		assert.Nil(t, event.Data.CampaignID)
+	})
+
+	t.Run("message.complained of a transactional message", func(t *testing.T) {
+		payload := messageEventPayload("message.complained", "on_complained", `,
+			"is_bot": false,
+			"complaint": {"feedback_type": "abuse", "reporter": "microsoft"}`)
+
+		event, ok := parseSigned(t, verifier, payload).(*MessageComplainedEvent)
+		require.True(t, ok)
+		require.NotNil(t, event.Data.Complaint)
+		assert.Equal(t, "abuse", event.Data.Complaint.FeedbackType)
+		assert.Equal(t, ComplaintReporterMicrosoft, event.Data.Complaint.Reporter)
+		assert.Nil(t, event.Data.Unsubscribe)
+		assert.Nil(t, event.Data.CampaignID)
+		assert.Nil(t, event.Data.AutomationID)
+		assert.Nil(t, event.Data.StepID)
 	})
 }
 
@@ -495,6 +587,7 @@ func TestContactEventParsing(t *testing.T) {
 		assert.Equal(t, OriginAPI, event.Data.Origin)
 		assert.Nil(t, event.Data.CampaignID)
 		assert.Nil(t, event.Data.SegmentID)
+		assert.Nil(t, event.Data.AutomationID)
 
 		contact := event.Data.Contact
 		assert.Equal(t, "contact", contact.Object)
@@ -640,6 +733,24 @@ func TestContactEventParsing(t *testing.T) {
 		assert.Equal(t, "5f1d2c3b-4a59-4e6f-8a7b-9c0d1e2f3a4b", *event.Data.SegmentID)
 		assert.Nil(t, event.Data.List)
 		assert.Nil(t, event.Data.ListContact)
+	})
+
+	t.Run("contact.unsubscribed from an automation's marketing email", func(t *testing.T) {
+		fragment := fmt.Sprintf(`,
+			"automation_id": %q,
+			"list": %s,
+			"list_contact": %s,
+			"previous_subscription_status": "confirmed"`, testAutomationID, listJSON, listContactJSON)
+
+		event, ok := parseSigned(t, verifier, contactEventPayload("contact.unsubscribed", "recipient", fragment)).(*ContactUnsubscribedEvent)
+		require.True(t, ok)
+		assert.Equal(t, OriginRecipient, event.Data.Origin)
+		require.NotNil(t, event.Data.AutomationID)
+		assert.Equal(t, testAutomationID, *event.Data.AutomationID)
+		assert.Nil(t, event.Data.CampaignID)
+		assert.Nil(t, event.Data.SegmentID)
+		require.NotNil(t, event.Data.List)
+		assert.Equal(t, "8b5a3112-8fa1-4bde-9c20-8af76484daf4", event.Data.List.ID)
 	})
 
 	t.Run("an unknown origin decodes", func(t *testing.T) {

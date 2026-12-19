@@ -73,13 +73,15 @@ info:
 
     Transactional and campaign messages send the same message events with the
     same payload. The events of a campaign message also carry `campaign_id`,
-    `list_id`, and `segment_id`.
+    `list_id`, and `segment_id`. The events of an email of an automation also
+    carry `automation_id` and `step_id`.
 
     AhaSend reads the message when it sends a message event. When the message
     is deleted before then, or for a campaign message its campaign recipient or
-    its contact, the event is not sent. An event of a campaign message is also
-    not sent when it happens before AhaSend has logged that it received the
-    message.
+    its contact, the event is not sent. An event of a campaign message, and the
+    `message.unsubscribed` and `message.complained` of a transactional email
+    or an email of an automation, is also not sent when it happens before
+    AhaSend has logged that it received the message.
 
     ### Contact Events
 
@@ -104,14 +106,17 @@ info:
     event for each kind of change that it makes: one for each membership that
     it adds, removes, or changes the status of, one `contact.updated` for the
     contact's fields, and one for the contact's unsubscribe from all lists.
-    There is one exception: a spam complaint about a campaign sent to a
+    There are two exceptions: a spam complaint about a campaign sent to a
     segment sends `contact.complained` when AhaSend records the complaint for
-    the campaign's recipient, whatever the contact's state.
+    the campaign's recipient, and a spam complaint about a marketing email of
+    an automation whose run has no list sends it for each report, whatever
+    the contact's state.
 
     **Unsubscribe from all lists**: The contact's `unsubscribed` field
     unsubscribes the contact from all lists. When it changes from `false` to
     `true`, AhaSend sends `contact.unsubscribed`, or `contact.complained` when
-    a spam complaint about a campaign sent to a segment changes it. When it
+    a spam complaint about a campaign sent to a segment, or about a marketing
+    email of an automation whose run has no list, changes it. When it
     changes from `true` to `false`, AhaSend sends `contact.subscribed`. These
     events are not about one list, so their `list` and `list_contact` are
     `null`. A contact that is created with `unsubscribed: true` sends only
@@ -556,7 +561,9 @@ webhooks:
       description: |
         &nbsp;
 
-        Triggered when the recipient unsubscribes through the unsubscribe link of your campaign email, or through the one-click unsubscribe of their email client (RFC 8058). This event is sent for campaign email.
+        Triggered when the recipient unsubscribes through the unsubscribe link of your email, or through the one-click unsubscribe of their email client (RFC 8058). This event is sent for transactional email, campaign email, and the email of an automation. On the unsubscribe page of a campaign email or of an automation's marketing email, leaving the email's list or all lists sends it, and leaving only other lists does not.
+
+        The unsubscribe link of a transactional email sent before AhaSend sent this event for transactional email names no message. An unsubscribe through such a link suppresses the recipient, but sends no `message.unsubscribed`.
 
         `data.unsubscribe.method` is `one_click` for a one-click unsubscribe (RFC 8058), and `link` for any other unsubscribe request, for example through the link.
 
@@ -605,11 +612,11 @@ webhooks:
       description: |
         &nbsp;
 
-        Triggered when the recipient's mailbox provider reports your campaign email as spam through its feedback loop. This event is sent for campaign email.
+        Triggered when the recipient's mailbox provider reports your email as spam through its feedback loop. This event is sent for transactional email, campaign email, and the email of an automation.
 
         `data.complaint.feedback_type` is the feedback type of the report, `abuse` or `fraud`. `data.complaint.reporter` is the mailbox provider that reported the complaint.
 
-        **Repeats**: This event is sent for every complaint report that AhaSend matches to the message, also when the recipient is already unsubscribed or suppressed. Drop the repeats by `type` and `data.id`. The contact events and the `suppression.created` event of the same report are sent only when the report changes something, with one exception: a complaint about a campaign sent to a segment sends `contact.complained` when AhaSend records the complaint for the campaign's recipient, also when the contact is already unsubscribed.
+        **Repeats**: This event is sent for every complaint report that AhaSend matches to the message, also when the recipient is already unsubscribed or suppressed. Drop the repeats by `type` and `data.id`. The contact events of the same report are sent only when the report changes something, with two exceptions: a complaint about a campaign sent to a segment sends `contact.complained` when AhaSend records the complaint for the campaign's recipient, also when the contact is already unsubscribed, and a complaint about a marketing email of an automation whose run has no list sends it for each report. The `suppression.created` event of a report about a transactional email or an email of an automation is sent only when the report changes the recipient's suppression.
 
         **When it's sent**: When AhaSend receives a spam complaint report and matches it to the message.
       tags:
@@ -661,8 +668,8 @@ webhooks:
         **Why suppressions are created**:
         - A hard bounce from the email address (`origin: system`)
         - A message to the address that fails with temporary errors on several delivery attempts until it expires (`origin: system`)
-        - The recipient reports a transactional email as spam (reason `FBL Complaint Report`, `origin: recipient`)
-        - The recipient unsubscribes through the unsubscribe link of a transactional email (reason `Unsubscribed`, `origin: recipient`)
+        - The recipient reports a transactional email or an email of an automation as spam (reason `FBL Complaint Report`, `origin: recipient`)
+        - The recipient unsubscribes through the unsubscribe link of a transactional email, also one that an automation sends (reason `Unsubscribed`, `origin: recipient`)
         - You create a suppression through the API (`origin: api`). A request without a domain creates a suppression on each domain of your account, and sends one event for each.
 
         A bounce or an expired message does not suppress the address when the receiving server rejected the message for policy reasons (for example a blocklist or a spam filter), when the failure was on AhaSend's side, or, for transactional email, when a later message to the address was delivered.
@@ -1244,9 +1251,9 @@ webhooks:
 
         Triggered when a membership's subscription status becomes `unsubscribed`, or when the contact's unsubscribe from all lists is set (`unsubscribed` changes to `true`).
 
-        A recipient who unsubscribes from a campaign email sends this event with `origin: recipient` and the `campaign_id` of the campaign. For a membership, `data.previous_subscription_status` is the status before the change. For the unsubscribe from all lists, `data.list` and `data.list_contact` are `null`.
+        A recipient who unsubscribes from a campaign email sends this event with `origin: recipient` and the `campaign_id` of the campaign. A recipient who unsubscribes from a marketing email of an automation, through its unsubscribe link or the mail program's unsubscribe button, sends it with `origin: recipient` and the `automation_id` of the automation. A recipient who leaves another list on the unsubscribe page of a campaign or automation email sends it without `campaign_id` and `automation_id`. For a membership, `data.previous_subscription_status` is the status before the change. For the unsubscribe from all lists, `data.list` and `data.list_contact` are `null`.
 
-        A recipient of a campaign sent to a segment unsubscribes from all lists, so the event has `data.list` and `data.list_contact` set to `null`, and `data.segment_id` is the segment.
+        A recipient of a campaign sent to a segment unsubscribes from all lists, so the event has `data.list` and `data.list_contact` set to `null`, and `data.segment_id` is the segment. The unsubscribe link of an automation's email unsubscribes from the run's list, the list of the list trigger on `subscribed` that started the run, or from all lists when the run has no list.
 
         **No event**:
         - An unsubscribe of a membership or a contact that is already unsubscribed
@@ -1318,15 +1325,17 @@ webhooks:
       description: |
         &nbsp;
 
-        Triggered when a membership's subscription status becomes `complained`, or when a complaint about a campaign sent to a segment is recorded for the campaign's recipient: the contact reported a campaign email as spam.
+        Triggered when a membership's subscription status becomes `complained`, or when a complaint about a campaign sent to a segment, or about a marketing email of an automation whose run has no list, is recorded for its recipient: the contact reported a campaign email or a marketing email of an automation as spam.
 
-        `data.complaint` is the spam complaint report, as on `message.complained`, and `data.campaign_id` is the campaign of the reported email. For a membership, `data.previous_subscription_status` is the status before the change.
+        `data.complaint` is the spam complaint report, as on `message.complained`. `data.campaign_id` is the campaign of a reported campaign email, and `data.automation_id` the automation of a reported automation email. For a membership, `data.previous_subscription_status` is the status before the change.
 
         A recipient of a campaign sent to a segment who reports it as spam unsubscribes from all lists, so the event has `data.list` and `data.list_contact` set to `null`, and `data.segment_id` is the segment. This event is sent also when the contact is already unsubscribed, once for each campaign that the contact reports, and again when a later report about the same campaign sets the contact's unsubscribe from all lists, for example after that unsubscribe was cleared. `data.contact.unsubscribed` says whether the contact is unsubscribed from all lists after the complaint.
 
+        A complaint about a marketing email of an automation ends the contact's membership of the run's list, the list of the list trigger on `subscribed` that started the run, as `complained`. When the run has no list, the contact unsubscribes from all lists, and the event, with `data.list` and `data.list_contact` set to `null`, is sent for each report.
+
         **No event**: A complaint about a membership that is already `complained`.
 
-        **When it's sent**: When a spam complaint about a campaign email changes the contact's membership of the campaign's list, or is recorded for a recipient of a campaign sent to a segment.
+        **When it's sent**: When a spam complaint about a campaign email or an automation's marketing email changes the contact's membership of the email's list, or is recorded for a recipient of a campaign sent to a segment or of an automation's run without a list.
       tags:
         - Contact Events
       requestBody:
@@ -1723,6 +1732,19 @@ components:
             The segment through which the campaign reached the recipient, or
             `null` when the campaign did not reach the recipient through a
             segment. Present only on the events of a campaign message.
+        automation_id:
+          type: string
+          format: uuid
+          description: |
+            The automation that sent the message. Present only on the events
+            of an email of an automation, and not on those of a test email of
+            one step, of a run that Test Automation started, or of a test
+            webhook.
+        step_id:
+          type: string
+          description: |
+            The ID of the automation's step that sent the message. Present
+            only on the events that carry `automation_id`.
 
     MessageClickedWebhookData:
       type: object
@@ -1799,6 +1821,19 @@ components:
             The segment through which the campaign reached the recipient, or
             `null` when the campaign did not reach the recipient through a
             segment. Present only on the events of a campaign message.
+        automation_id:
+          type: string
+          format: uuid
+          description: |
+            The automation that sent the message. Present only on the events
+            of an email of an automation, and not on those of a test email of
+            one step, of a run that Test Automation started, or of a test
+            webhook.
+        step_id:
+          type: string
+          description: |
+            The ID of the automation's step that sent the message. Present
+            only on the events that carry `automation_id`.
 
     DeliveryAttempt:
       # `null` is admitted alongside the object deliberately: it carries exactly
@@ -2292,6 +2327,14 @@ components:
           description: |
             The segment through which that campaign reached the recipient,
             when the campaign was sent to a segment. Absent otherwise.
+        automation_id:
+          type: string
+          format: uuid
+          description: |
+            The automation whose email caused the change, when a recipient
+            unsubscribed from a marketing email of an automation or reported
+            it as spam. Absent otherwise. An unsubscribe can lack it when
+            AhaSend no longer has the record of the email's send.
         contact:
           description: |
             The contact as it was right after the change, in the shape that the
@@ -2734,7 +2777,7 @@ tags:
     description: |
       Webhooks for changes to your contacts and their list memberships.
 
-      These events notify you when contacts are created, changed, or deleted, when they join or leave lists, and when they subscribe, unsubscribe, or report a campaign email as spam. They are available to accounts with the marketing features.
+      These events notify you when contacts are created, changed, or deleted, when they join or leave lists, and when they subscribe, unsubscribe, or report a campaign or automation email as spam. They are available to accounts with the marketing features.
   - name: Route Events
     description: |
       Webhooks for inbound email processing.

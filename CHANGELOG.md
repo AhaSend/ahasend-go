@@ -45,6 +45,25 @@ this project adheres to [Semantic Versioning](https://semver.org/).
   own proof that the person agreed; it becomes a consent record of the list.
   `requests.BatchAddListContactInput` gains `SubscriptionStatus` and `Consent`.
 - `responses.BatchListContactResult` gains `ConfirmationEmail` and `ConsentRecordID`.
+- `responses.AutomationMessageCounts` and `responses.EmailStatisticsTotals` gain
+  `UnsubscribedCount`, the recipients who unsubscribed through the unsubscribe link of an email or
+  their mail program's unsubscribe button, once for each email. `GetAutomationStatistics` returns
+  it for each `send_email` step, and `GetEmailStatistics` in each period and in its totals.
+  Unsubscribes from before AhaSend counted them are not in the counts.
+- `responses.AutomationStepVisit`, `responses.AutomationSimulatedStep` and
+  `responses.AutomationExitCount` gain `Cause`, why a run with the outcome `exited` ended, and
+  `Event`, the event name of the cause `exit_rule`. The constants `common.AutomationCause*` name
+  the causes. `GetAutomationStatistics` counts the visits by exit, outcome and cause, so a step can
+  have more than one `AutomationExitCount` with the same `Exit` and `Outcome`. The visits from
+  before AhaSend recorded causes have a nil `Cause`.
+- `webhooks.MessageEventData` and `webhooks.MessageClickedEventData` gain `AutomationID` and
+  `StepID`, set on the message events of an email of an automation. `webhooks.ContactEventData`
+  gains `AutomationID`, set when a recipient unsubscribed from a marketing email of an automation
+  or reported it as spam.
+- Transactional email and the email of an automation send `message.unsubscribed` and
+  `message.complained` too, as campaign email does. The unsubscribe link of a transactional email
+  sent before AhaSend sent `message.unsubscribed` for transactional email names no message, so an
+  unsubscribe through it sends no `message.unsubscribed`.
 
 ### Changed
 

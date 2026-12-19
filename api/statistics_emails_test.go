@@ -26,10 +26,10 @@ const emailStatisticsFixture = `{
 	"to_time":"2026-10-14T00:00:00Z",
 	"group_by":"day",
 	"breakdown":null,
-	"totals":{"reception_count":30,"delivered_count":27,"bounced_count":1,"suppressed_count":2,"complained_count":1,"deferred_count":4,"opened_count":12,"clicked_count":3},
+	"totals":{"reception_count":30,"delivered_count":27,"bounced_count":1,"suppressed_count":2,"complained_count":1,"unsubscribed_count":2,"deferred_count":4,"opened_count":12,"clicked_count":3},
 	"data":[
-		{"from_timestamp":"2026-10-12T00:00:00Z","to_timestamp":"2026-10-13T00:00:00Z","sender_domain":null,"reception_count":20,"delivered_count":18,"bounced_count":1,"suppressed_count":1,"complained_count":1,"deferred_count":3,"opened_count":9,"clicked_count":2},
-		{"from_timestamp":"2026-10-13T00:00:00Z","to_timestamp":"2026-10-14T00:00:00Z","sender_domain":null,"reception_count":10,"delivered_count":9,"bounced_count":0,"suppressed_count":1,"complained_count":0,"deferred_count":1,"opened_count":3,"clicked_count":1}
+		{"from_timestamp":"2026-10-12T00:00:00Z","to_timestamp":"2026-10-13T00:00:00Z","sender_domain":null,"reception_count":20,"delivered_count":18,"bounced_count":1,"suppressed_count":1,"complained_count":1,"unsubscribed_count":1,"deferred_count":3,"opened_count":9,"clicked_count":2},
+		{"from_timestamp":"2026-10-13T00:00:00Z","to_timestamp":"2026-10-14T00:00:00Z","sender_domain":null,"reception_count":10,"delivered_count":9,"bounced_count":0,"suppressed_count":1,"complained_count":0,"unsubscribed_count":1,"deferred_count":1,"opened_count":3,"clicked_count":1}
 	],
 	"pagination":{"has_more":false}
 }`
@@ -42,10 +42,10 @@ const emailStatisticsBreakdownPageFixture = `{
 	"to_time":"2026-11-01T00:00:00Z",
 	"group_by":"month",
 	"breakdown":"domain",
-	"totals":{"reception_count":184200,"delivered_count":181050,"bounced_count":1900,"suppressed_count":1250,"complained_count":12,"deferred_count":2310,"opened_count":60210,"clicked_count":8400},
+	"totals":{"reception_count":184200,"delivered_count":181050,"bounced_count":1900,"suppressed_count":1250,"complained_count":12,"unsubscribed_count":85,"deferred_count":2310,"opened_count":60210,"clicked_count":8400},
 	"data":[
-		{"from_timestamp":"2026-08-01T00:00:00Z","to_timestamp":"2026-09-01T00:00:00Z","sender_domain":"example.com","reception_count":61000,"delivered_count":60100,"bounced_count":610,"suppressed_count":290,"complained_count":4,"deferred_count":800,"opened_count":20100,"clicked_count":2800},
-		{"from_timestamp":"2026-09-01T00:00:00Z","to_timestamp":"2026-10-01T00:00:00Z","sender_domain":"example.com","reception_count":0,"delivered_count":0,"bounced_count":0,"suppressed_count":0,"complained_count":0,"deferred_count":0,"opened_count":0,"clicked_count":0}
+		{"from_timestamp":"2026-08-01T00:00:00Z","to_timestamp":"2026-09-01T00:00:00Z","sender_domain":"example.com","reception_count":61000,"delivered_count":60100,"bounced_count":610,"suppressed_count":290,"complained_count":4,"unsubscribed_count":27,"deferred_count":800,"opened_count":20100,"clicked_count":2800},
+		{"from_timestamp":"2026-09-01T00:00:00Z","to_timestamp":"2026-10-01T00:00:00Z","sender_domain":"example.com","reception_count":0,"delivered_count":0,"bounced_count":0,"suppressed_count":0,"complained_count":0,"unsubscribed_count":0,"deferred_count":0,"opened_count":0,"clicked_count":0}
 	],
 	"pagination":{"has_more":true,"next_cursor":"ZXhhbXBsZS5jb20="}
 }`
@@ -128,7 +128,7 @@ func TestStatisticsAPIGetEmailStatisticsDecodesTheResponse(t *testing.T) {
 		assert.Nil(t, resp.Breakdown)
 		assert.Equal(t, responses.EmailStatisticsTotals{
 			ReceptionCount: 30, DeliveredCount: 27, BouncedCount: 1, SuppressedCount: 2,
-			ComplainedCount: 1, DeferredCount: 4, OpenedCount: 12, ClickedCount: 3,
+			ComplainedCount: 1, UnsubscribedCount: 2, DeferredCount: 4, OpenedCount: 12, ClickedCount: 3,
 		}, resp.Totals)
 
 		require.Len(t, resp.Data, 2)
@@ -138,7 +138,7 @@ func TestStatisticsAPIGetEmailStatisticsDecodesTheResponse(t *testing.T) {
 		assert.Equal(t, time.Date(2026, 10, 13, 0, 0, 0, 0, time.UTC), resp.Data[0].ToTimestamp)
 		assert.Equal(t, responses.EmailStatisticsTotals{
 			ReceptionCount: 20, DeliveredCount: 18, BouncedCount: 1, SuppressedCount: 1,
-			ComplainedCount: 1, DeferredCount: 3, OpenedCount: 9, ClickedCount: 2,
+			ComplainedCount: 1, UnsubscribedCount: 1, DeferredCount: 3, OpenedCount: 9, ClickedCount: 2,
 		}, resp.Data[0].EmailStatisticsTotals)
 
 		assert.False(t, resp.Pagination.HasMore)
@@ -154,7 +154,7 @@ func TestStatisticsAPIGetEmailStatisticsDecodesTheResponse(t *testing.T) {
 		assert.Equal(t, "domain", *resp.Breakdown)
 		assert.Equal(t, responses.EmailStatisticsTotals{
 			ReceptionCount: 184200, DeliveredCount: 181050, BouncedCount: 1900, SuppressedCount: 1250,
-			ComplainedCount: 12, DeferredCount: 2310, OpenedCount: 60210, ClickedCount: 8400,
+			ComplainedCount: 12, UnsubscribedCount: 85, DeferredCount: 2310, OpenedCount: 60210, ClickedCount: 8400,
 		}, resp.Totals)
 
 		require.Len(t, resp.Data, 2)
@@ -164,6 +164,7 @@ func TestStatisticsAPIGetEmailStatisticsDecodesTheResponse(t *testing.T) {
 		}
 		assert.Equal(t, time.Date(2026, 9, 1, 0, 0, 0, 0, time.UTC), resp.Data[0].ToTimestamp)
 		assert.Equal(t, int64(61000), resp.Data[0].ReceptionCount)
+		assert.Equal(t, int64(27), resp.Data[0].UnsubscribedCount)
 		assert.Equal(t, int64(2800), resp.Data[0].ClickedCount)
 
 		assert.True(t, resp.Pagination.HasMore)
