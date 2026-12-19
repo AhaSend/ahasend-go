@@ -30548,7 +30548,7 @@ paths:
         Returns the email counts of the account, or of each of its domains, in hourly, daily, weekly or monthly periods, for any time in the account's history. It is not limited to the account's message metadata retention period, as the transactional statistics are.
 
         **What is counted:**
-        The counts cover transactional, campaign and inbound mail. Inbound mail is counted under the domain that received it, so `sender_domain` names the account's domain in both directions. Sandbox mail is not counted. A counter is placed in the period in which its event happened.
+        The counts cover transactional, campaign, automation and inbound mail. Inbound mail is counted under the domain that received it, so `sender_domain` names the account's domain in both directions. Sandbox mail is not counted. A counter is placed in the period in which its event happened.
 
         `deferred_count`, `opened_count` and `clicked_count` count events, and one message can add more than one. The other counters count a message at most once. Get Deliverability Statistics counts each message once, by its current status, so the two endpoints do not return the same numbers for the same range.
 

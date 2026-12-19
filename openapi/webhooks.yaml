@@ -2333,8 +2333,10 @@ components:
           description: |
             The automation whose email caused the change, when a recipient
             unsubscribed from a marketing email of an automation or reported
-            it as spam. Absent otherwise. An unsubscribe can lack it when
-            AhaSend no longer has the record of the email's send.
+            it as spam, also when a run that Test Automation started sent the
+            email. Absent otherwise. It can be absent when AhaSend cannot find
+            the record of the email's send, for example after that record
+            expired.
         contact:
           description: |
             The contact as it was right after the change, in the shape that the

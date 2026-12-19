@@ -480,8 +480,9 @@ type ContactEventData struct {
 	SegmentID *string `json:"segment_id,omitempty"`
 	// AutomationID is the automation whose email caused the change, when a
 	// recipient unsubscribed from a marketing email of an automation or
-	// reported it as spam. It is nil otherwise. An unsubscribe can lack it
-	// when AhaSend no longer has the record of the email's send.
+	// reported it as spam, also when a run that Test Automation started sent
+	// the email. It is nil otherwise. It can be nil when AhaSend cannot find
+	// the record of the email's send, for example after that record expired.
 	AutomationID *string `json:"automation_id,omitempty"`
 	// Contact is the contact as it was right after the change, or right
 	// before the delete for contact.deleted.

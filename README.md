@@ -719,7 +719,7 @@ for _, record := range records.Data {
 ## Statistics
 
 - Scopes: `statistics:read:all` for every domain, or `statistics:read:{domain}` for one domain.
-- `GetEmailStatistics` returns the email counts of the account, or of each of its domains, for any time in the account's history. It counts transactional, campaign and inbound mail. The transactional statistics (`GetDeliverabilityStatistics`, `GetBounceStatistics`, `GetDeliveryTimeStatistics`) cover only the account's message metadata retention period.
+- `GetEmailStatistics` returns the email counts of the account, or of each of its domains, for any time in the account's history. It counts transactional, campaign, automation and inbound mail. The transactional statistics (`GetDeliverabilityStatistics`, `GetBounceStatistics`, `GetDeliveryTimeStatistics`) cover only the account's message metadata retention period.
 - `DeferredCount`, `OpenedCount` and `ClickedCount` of `GetEmailStatistics` count events, and one message can add more than one. The same fields of `GetDeliverabilityStatistics` count messages.
 - A nil field of `GetEmailStatisticsParams` is not sent, so the API default applies. `Limit` and `After` are accepted only with `Breakdown` set to `domain`.
 - A breakdown is paged by domain, and `Totals` covers the whole request on every page. To read every page, pass `NextCursor` as `After`:

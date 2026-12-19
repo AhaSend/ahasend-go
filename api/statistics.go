@@ -220,9 +220,9 @@ GetEmailStatistics Get Email Statistics
 
 The counts come in hourly, daily, weekly or monthly periods, for any time in
 the account's history; they are not limited to the account's message metadata
-retention period. They cover transactional, campaign and inbound mail. Inbound
-mail is counted under the domain that received it. Sandbox mail is not
-counted. The fields of responses.EmailStatisticsTotals say what each counter
+retention period. They cover transactional, campaign, automation and inbound
+mail. Inbound mail is counted under the domain that received it. Sandbox mail
+is not counted. The fields of responses.EmailStatisticsTotals say what each counter
 counts.
 
 A domain is identified by its name, and deleted domains are included. The API
