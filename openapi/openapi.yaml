@@ -7848,7 +7848,7 @@ components:
           type: integer
           format: int64
           minimum: 0
-          description: The recipients who unsubscribed through the unsubscribe link of an email of the step or their mail program's unsubscribe button. A recipient counts once for each email.
+          description: The recipients who unsubscribed through the unsubscribe link of an email of the step or their mail program's unsubscribe button. A recipient counts once for each email, unless they subscribe again and unsubscribe again.
         opened_count:
           type: integer
           format: int64
@@ -9835,7 +9835,7 @@ components:
           type: integer
           format: int64
           minimum: 0
-          description: The recipients who unsubscribed through the unsubscribe link of an email or their mail program's unsubscribe button. A recipient counts once for each email.
+          description: The recipients who unsubscribed through the unsubscribe link of an email or their mail program's unsubscribe button. A recipient counts once for each email, unless they subscribe again and unsubscribe again.
         deferred_count:
           type: integer
           format: int64
@@ -30550,7 +30550,7 @@ paths:
         **What is counted:**
         The counts cover transactional, campaign, automation and inbound mail. Inbound mail is counted under the domain that received it, so `sender_domain` names the account's domain in both directions. Sandbox mail is not counted. A counter is placed in the period in which its event happened.
 
-        `deferred_count`, `opened_count` and `clicked_count` count events, and one message can add more than one. The other counters count a message at most once. Get Deliverability Statistics counts each message once, by its current status, so the two endpoints do not return the same numbers for the same range.
+        `deferred_count`, `opened_count` and `clicked_count` count events, and one message can add more than one. The other counters count a message at most once, except `unsubscribed_count`, which counts it again when its recipient subscribes again and unsubscribes again. Get Deliverability Statistics counts each message once, by its current status, so the two endpoints do not return the same numbers for the same range.
 
         Opens and clicks are not fully accurate. AhaSend makes a reasonable effort to filter out bots and scanners.
 

@@ -100,7 +100,8 @@ type EmailStatisticsTotals struct {
 	ComplainedCount int64 `json:"complained_count"`
 	// UnsubscribedCount is the number of recipients who unsubscribed through
 	// the unsubscribe link of an email or their mail program's unsubscribe
-	// button. A recipient counts once for each email.
+	// button. A recipient counts once for each email, unless they subscribe
+	// again and unsubscribe again.
 	UnsubscribedCount int64 `json:"unsubscribed_count"`
 	// DeferredCount is the number of temporary delivery failures. It counts
 	// events, and one message can add more than one, so it differs from

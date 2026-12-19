@@ -356,7 +356,8 @@ type AutomationMessageCounts struct {
 	ComplainedCount int64 `json:"complained_count"`
 	// UnsubscribedCount counts the recipients who unsubscribed through the
 	// unsubscribe link of an email of the step or their mail program's
-	// unsubscribe button. A recipient counts once for each email.
+	// unsubscribe button. A recipient counts once for each email, unless they
+	// subscribe again and unsubscribe again.
 	UnsubscribedCount int64 `json:"unsubscribed_count"`
 	OpenedCount       int64 `json:"opened_count"`
 	ClickedCount      int64 `json:"clicked_count"`

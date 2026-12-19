@@ -47,7 +47,8 @@ this project adheres to [Semantic Versioning](https://semver.org/).
 - `responses.BatchListContactResult` gains `ConfirmationEmail` and `ConsentRecordID`.
 - `responses.AutomationMessageCounts` and `responses.EmailStatisticsTotals` gain
   `UnsubscribedCount`, the recipients who unsubscribed through the unsubscribe link of an email or
-  their mail program's unsubscribe button, once for each email. `GetAutomationStatistics` returns
+  their mail program's unsubscribe button, once for each email unless they subscribe again and
+  unsubscribe again. `GetAutomationStatistics` returns
   it for each `send_email` step, and `GetEmailStatistics` in each period and in its totals.
   Unsubscribes from before AhaSend counted them are not in the counts.
 - `responses.AutomationStepVisit`, `responses.AutomationSimulatedStep` and
