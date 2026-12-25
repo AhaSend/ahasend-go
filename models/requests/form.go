@@ -299,8 +299,9 @@ type FormTranslationInput struct {
 
 // FormTranslationContentInput are the texts of a form itself in one language.
 // The other parts of the content, such as the choices of a field and the
-// links, are the same in every language. See responses.FormContent for each
-// text.
+// links, are the same in every language. A nil text keeps its value, and a
+// pointer to "" empties a text. The consent text can't be empty. See
+// responses.FormContent for each text.
 type FormTranslationContentInput struct {
 	Overline *string `json:"overline,omitempty"`
 	Heading  *string `json:"heading,omitempty"`
@@ -317,8 +318,8 @@ type FormTranslationContentInput struct {
 }
 
 // FormFieldTextsInput are the texts of a form's field in one language. A nil
-// text keeps its value. In a language that the form lacks, the texts of a
-// contact field start as those of the default language.
+// text keeps its value, and a pointer to "" empties Placeholder. A label can't
+// be empty.
 type FormFieldTextsInput struct {
 	Label       *string `json:"label,omitempty"`
 	Placeholder *string `json:"placeholder,omitempty"`

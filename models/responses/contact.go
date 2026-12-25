@@ -20,7 +20,8 @@ type Contact struct {
 	// Language is the contact's language as a base language code, such as
 	// "de", or nil when the contact has no language. The pages that a
 	// recipient opens from an email, such as the unsubscribe page, use it
-	// before the account's default language.
+	// before the language of the recipient's browser and the account's default
+	// language.
 	Language       *string    `json:"language"`
 	Status         string     `json:"status"`
 	StatusReason   string     `json:"status_reason"`

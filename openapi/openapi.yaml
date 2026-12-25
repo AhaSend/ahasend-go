@@ -267,10 +267,12 @@ info:
     change the texts of the new default language. A language in
     `translations` changes as the form does, each text on its own; a language
     that the form lacks is added with our texts in place of the texts that
-    the request leaves out, and the `label` and `placeholder` of a contact
-    field start as those of the default language. In an update, `null` for a
-    language removes it; a create refuses it. The default language is refused
-    in `translations`. `html_code` is in the default language.
+    the request leaves out. We have no texts for `overline` and `notes`,
+    which start empty, and for a contact field, whose `label` and
+    `placeholder` start as those of the default language. In an update,
+    `null` for a language removes it; a create refuses it. The default
+    language is refused in `translations`. `html_code` is in the default
+    language.
 
     `unsubscribe_page` is the unsubscribe page of the form's lists. When the
     published version has `enabled` on, the unsubscribe page of the form's
@@ -4220,7 +4222,8 @@ components:
             The contact's language as a base language code, such as `de`,
             `pt` or `fil`, or null when the contact has no language. The pages
             that a recipient opens from an email, such as the unsubscribe
-            page, use it before the account's default language.
+            page, use it before the language of the recipient's browser and the
+            account's default language.
         status:
           type: string
           enum: [enabled, disabled, blocked]
@@ -5075,7 +5078,7 @@ components:
           description: The address at the time of the sign-up
         language:
           type: string
-          description: The language of the form, or of the contact for your own proof; empty when unknown
+          description: The language of the texts that the person saw, which is one of the form's languages, or of the contact for your own proof; empty when unknown
         consent_text:
           type: string
           description: The exact consent text that the person agreed to
@@ -6041,7 +6044,8 @@ components:
       additionalProperties: false
       description: |
         The texts of the form itself in one language. An omitted property keeps
-        its value; `null` empties a text and is refused for an object.
+        its value; `null` empties a text and is refused for an object. The
+        consent text can't be empty.
       properties:
         overline:
           type: [string, 'null']
@@ -6072,7 +6076,7 @@ components:
       additionalProperties: false
       description: |
         The texts of a field in one language. An omitted property keeps its
-        value; `null` empties a text.
+        value; `null` empties `placeholder`. A label can't be empty.
       properties:
         label:
           type: [string, 'null']
@@ -6343,7 +6347,7 @@ components:
             after the contact is deleted.
         page_url:
           type: [string, 'null']
-          description: The page where the person signed up; null for a sign-up of the API
+          description: The page where the person signed up; null for a sign-up of the API, and when the person's browser did not name the page
         signed_up_at:
           type: string
           format: date-time
