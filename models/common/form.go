@@ -68,6 +68,59 @@ const (
 	FormPublishStatusBlocked    = "blocked"
 )
 
+// Keys of the texts of a form's unsubscribe page. Only
+// FormUnsubscribeTextOverline and FormUnsubscribeTextNote can be empty, which
+// hides their line.
+//
+//   - FormUnsubscribeTextOverline: the short line above the heading, where
+//     "{list}" shows the name of the list.
+//   - FormUnsubscribeTextHeading: the heading of the page.
+//   - FormUnsubscribeTextButton: the unsubscribe button.
+//   - FormUnsubscribeTextNote: the line under the button.
+//   - FormUnsubscribeTextEverything: the link that unsubscribes from
+//     everything.
+//   - FormUnsubscribeTextChoicesLine: the line above the lists.
+//   - FormUnsubscribeTextSave: the button that saves the choice of lists.
+//   - FormUnsubscribeTextDone: the heading after an unsubscribe.
+const (
+	FormUnsubscribeTextOverline    = "overline"
+	FormUnsubscribeTextHeading     = "heading"
+	FormUnsubscribeTextButton      = "button"
+	FormUnsubscribeTextNote        = "note"
+	FormUnsubscribeTextEverything  = "everything"
+	FormUnsubscribeTextChoicesLine = "choices_line"
+	FormUnsubscribeTextSave        = "save"
+	FormUnsubscribeTextDone        = "done"
+)
+
+// Form sign-up sources: a person who sent the form, or a contact that the API
+// added to a list with double opt-in.
+const (
+	FormSignupSourceForm = "form"
+	FormSignupSourceAPI  = "api"
+)
+
+// Form sign-up statuses.
+//
+//   - FormSignupStatusWaiting: the person has not confirmed. The sign-up is
+//     deleted after 21 days.
+//   - FormSignupStatusJoined: the consent holds for a list of the sign-up. A
+//     sign-up with single opt-in is joined at once.
+//   - FormSignupStatusEnded: the consent ended for each list of the sign-up.
+const (
+	FormSignupStatusWaiting = "waiting"
+	FormSignupStatusJoined  = "joined"
+	FormSignupStatusEnded   = "ended"
+)
+
+// Statuses of the last confirmation email of a sign-up: it waits to go out,
+// it went out, or it can't be sent.
+const (
+	FormSignupEmailStatusQueued = "queued"
+	FormSignupEmailStatusSent   = "sent"
+	FormSignupEmailStatusFailed = "failed"
+)
+
 // Where the picture of a form's page is: behind the form or beside it.
 const (
 	FormImagePlaceBehind = "behind"

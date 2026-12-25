@@ -375,7 +375,9 @@ webhooks:
 
         Triggered when a message reaches a bounced outcome. This includes an immediate permanent SMTP rejection or an out-of-band delivery status notification received after the message was accepted.
 
-        A direct SMTP rejection normally includes `data.delivery_attempt`. An out-of-band bounce does not describe one SMTP attempt, so the object is omitted in that case.
+        In both cases `data` describes the message that bounced: `data.id` is the ID of the message you sent, not of the bounce notification.
+
+        `data.delivery_attempt` normally gives the reason. For a direct SMTP rejection it is the server's response, and for an out-of-band bounce it is the result stated in the notification, without a `command`.
 
         **When it's sent**: When a recipient server permanently rejects the message or AhaSend receives a later bounce notification.
       tags:
@@ -1679,14 +1681,14 @@ components:
             Optional, and absent more often than present. Today it is
             `message.delivered`, `message.bounced`, and
             `message.transient_error` that carry it, and only when an SMTP
-            attempt was actually recorded. These are the cases where no attempt
-            is recorded, and so no object is sent:
+            result was actually recorded. For an out-of-band bounce, where the
+            DSN arrives separately after the destination already accepted the
+            message, it is the result that the DSN states. These are the cases
+            where no result is recorded, and so no object is sent:
 
             - **Retry exhaustion.** A message that runs out of retries arrives
               as `message.failed`, which reports the exhaustion rather than a
               single attempt.
-            - **Out-of-band bounces**, where the DSN arrives separately after
-              the destination already accepted the message.
             - **Non-SMTP routing**, where the message was handled outside SMTP.
               Sandbox sends are the exception: they synthesize a representative
               attempt rather than omitting one.
@@ -1843,9 +1845,9 @@ components:
       # object are the three states a reader must handle.
       type: ["object", "null"]
       description: |
-        Diagnostics from a single delivery attempt: the SMTP status code, the
-        response text, and — on failures — the bucket the bounce classifier
-        assigned.
+        Diagnostics from a single delivery attempt, or from the DSN of an
+        out-of-band bounce: the SMTP status code, the response text, and — on
+        failures — the bucket the bounce classifier assigned.
       required:
         - smtp_code
       properties:
@@ -2503,7 +2505,8 @@ components:
             The contact's language as a base language code, such as `de`,
             `pt` or `fil`, or null when the contact has no language. The pages
             that a recipient opens from an email, such as the unsubscribe
-            page, use it before the account's default language.
+            page, use it before the language of the recipient's browser and the
+            account's default language.
         status:
           type: string
           enum: [enabled, disabled, blocked]

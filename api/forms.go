@@ -55,11 +55,14 @@ CreateForm Create Form
 
 # Creates a sign-up form from a name, its lists and its sender
 
-The fields that the request leaves nil come from the account's Branding and
-the first texts of the form's language. The form is off and not published:
-publish it to put it online. With OptIn single on a paid plan, the API key
-turns single opt-in on; without a paid plan the API answers 403. An account
-has at most 100 forms.
+The fields that the request leaves nil come from the account's default
+unsubscribe page and from AhaSend's texts in the form's language. A nil
+Language makes a form in the default language that the default unsubscribe
+page has online, or in English. Translations adds other languages, with
+AhaSend's texts in place of those that it leaves out. The form is off and not
+published: publish it to put it online. With OptIn single on a paid plan, the
+API key turns single opt-in on; without a paid plan the API answers 403. An
+account has at most 100 forms.
 
 Returns 400 with every problem by its path, such as a sender that is not on
 a verified domain of the account. Returns 409 when the account has 100
@@ -131,11 +134,13 @@ UpdateForm Update Form
 # Changes the fields of the draft that the request names
 
 Each field of an object changes on its own and an array is replaced as a
-whole (see UpdateFormRequest). A new Language first changes the texts that
-are still the first texts of the old language into those of the new one.
-Visitors see the change after the next publish. With OptIn single on a paid
-plan, the API key turns single opt-in on; without a paid plan the API
-answers 403. A form that has single opt-in keeps who turned it on.
+whole (see UpdateFormRequest). A new Language makes a language of the form
+its default; a language that the form lacks is added first, with AhaSend's
+texts in that language. Translations changes the other languages, adds a
+language that the form lacks, and removes a language that is nil. Visitors
+see the change after the next publish. With OptIn single on a paid plan, the
+API key turns single opt-in on; without a paid plan the API answers 403. A
+form that has single opt-in keeps who turned it on.
 
 Returns 400 with every problem by its path, and 409 while the form is being
 changed. A 409 with Idempotent-Replayed: false means a request with the same
@@ -295,6 +300,64 @@ func (a *FormsAPIService) TurnOffForm(
 	opts ...RequestOption,
 ) (*responses.Form, *http.Response, error) {
 	return a.formAction(ctx, accountId, formId, "turn-off", opts)
+}
+
+/*
+GetFormSignups List Form Sign-ups
+
+# Returns the sign-ups of a form, newest first
+
+These are the sign-ups that wait for a confirmation, and those that joined,
+also after their consent ended, for as long as their consent record is kept.
+The filters go together: a sign-up has all that they name. The sign-ups hold
+people's addresses, so the request needs the contacts:read scope as well as
+forms:read.
+
+Query Parameters:
+- `email`: Sign-ups of one whole address; trimmed and lowercased before it is compared
+- `status`: Sign-ups with this status: waiting, joined or ended
+- `from_time`: The earliest time of the sign-up, included, in RFC3339
+- `to_time`: The latest time of the sign-up, included, in RFC3339
+- `limit`: Maximum number of sign-ups to return (1-100, default: 100)
+- `after`: Cursor for the next page; cannot be combined with `before`
+- `before`: Cursor for the previous page; cannot be combined with `after`
+
+	@param ctx context.Context - for authentication, logging, cancellation, deadlines, tracing, etc. Passed from http.Request or context.Background().
+	@param accountId Account ID
+	@param formId Form ID
+	@param params GetFormSignupsParams - query parameters
+	@param opts ...RequestOption - optional request options (timeout, retry, headers, etc.)
+	@return PaginatedFormSignupsResponse, *http.Response, error
+*/
+func (a *FormsAPIService) GetFormSignups(
+	ctx context.Context,
+	accountId uuid.UUID,
+	formId uuid.UUID,
+	params requests.GetFormSignupsParams,
+	opts ...RequestOption,
+) (*responses.PaginatedFormSignupsResponse, *http.Response, error) {
+	var result responses.PaginatedFormSignupsResponse
+
+	queryParams := cursorPageQuery(params.Limit, 100, params.After, params.Before)
+	if params.Email != nil {
+		queryParams.Set("email", *params.Email)
+	}
+	if params.Status != nil {
+		queryParams.Set("status", *params.Status)
+	}
+	setTimeRange(queryParams, params.FromTime, params.ToTime)
+
+	config := RequestConfig{
+		Method:       http.MethodGet,
+		PathTemplate: "/v2/accounts/{account_id}/forms/{form_id}/signups",
+		PathParams:   formPathParams(accountId, formId),
+		QueryParams:  queryParams,
+		Result:       &result,
+	}
+	applyRequestOptions(&config, opts)
+
+	resp, err := a.client.Execute(ctx, config)
+	return &result, resp, err
 }
 
 // formAction posts the action of one form, such as "publish", which has no

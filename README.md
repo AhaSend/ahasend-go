@@ -664,16 +664,82 @@ if err != nil {
 log.Println(form.URLs.Page, form.EmbedCode)
 ```
 
-- The fields that `CreateForm` leaves nil come from the account's Branding and the first texts of the form's language. The sender must be on a verified domain of the account. An account has at most 100 forms.
+- The fields that `CreateForm` leaves nil come from the account's default unsubscribe page and from AhaSend's texts in the form's language. A nil `Language` makes a form in the default language that the default unsubscribe page has online, or in English. The sender must be on a verified domain of the account. An account has at most 100 forms.
 - `UpdateForm` changes the draft only; visitors see the change after the next `PublishForm`:
-  - A nil field is left as it is, and each field of `Content`, `Design` and `Texts` changes on its own.
+  - A nil field is left as it is, and each field of `Content`, `Design`, `Texts`, `UnsubscribePage` and of each language in `Translations` changes on its own. In two maps a nil entry is sent as `null`: `Translations` ("Languages" below) and the texts of an unsubscribe page ("The unsubscribe page of a form" below).
   - A pointer to `""` empties a text. On `Design`, a pointer to `""` for `Image` or `Logo` removes the picture.
   - A slice (`ListIDs`, `Content.Fields`, `Content.Footer`) is replaced as a whole when it is not nil. To change one entry, send the whole slice back: a `responses.FormField` converts to a `requests.FormFieldInput`.
 - `PublishForm` puts the draft online at once when it needs no content check, such as after a change of a color only. Otherwise `Publish.Status` is `common.FormPublishStatusPublishing`, and the form goes online when it passes the check. No webhook marks the end of the check; call `GetForm` to see it.
 - `TurnOffForm` closes sign-ups, and `TurnOnForm` opens them again with the published version. While a double opt-in list uses a form, the form cannot be turned off or deleted: both return 409 and name the lists.
 - A form's `OptIn` is `common.OptInDouble`, which sends a confirmation email after a sign-up, or `common.OptInSingle`, which adds people at once. Single opt-in is for paid plans only: without one, `CreateForm` and `UpdateForm` return 403 (`ErrorTypePermission`).
 - `CreateForm`, `UpdateForm`, `PublishForm`, `TurnOnForm` and `TurnOffForm` take an idempotency key, and the SDK makes one when you pass none. A 4xx answer is not stored for the key, so a retry with the same key runs again. A 409 of type `ErrorTypeIdempotencyConflict` means an earlier request with the same key is still running; retry with the same key after its `RetryAfter`.
-- Scopes: `forms:read` to list and read forms, `forms:write` to create, change and publish forms and to turn them on and off, and `forms:delete` to delete them.
+- Scopes: `forms:read` to list and read forms, `forms:write` to create, change and publish forms and to turn them on and off, and `forms:delete` to delete them. `GetFormSignups` needs `forms:read` and `contacts:read`.
+
+### Languages
+
+A form has a default language, `Language`, and at most nine others, in `Translations` by language code. The texts of the default language are in `Content`, `Texts` and `UnsubscribePage.Texts`. A language that you add starts with AhaSend's texts, and the texts that you name take their place. `Overline` and `Notes` start empty, and the texts of a contact field start as those of the default language, so name these texts when your form has them:
+
+```go
+form, _, err = client.FormsAPI.UpdateForm(ctx, accountID, form.ID, requests.UpdateFormRequest{
+    Translations: map[string]*requests.FormTranslationInput{
+        "de": {
+            Content: &requests.FormTranslationContentInput{
+                Heading: ahasend.String("Unsere News, jeden Monat"),
+                Fields: map[string]requests.FormFieldTextsInput{
+                    common.FormFieldSourceEmail: {Label: ahasend.String("E-Mail-Adresse")},
+                },
+            },
+        },
+        "fr": nil, // removes French
+    },
+})
+```
+
+- An update changes each text of a language on its own, and a language that the map does not name stays as it is. A nil language is sent as `null` and removes the language. In `CreateForm` the map holds values, because a new form has no language to remove.
+- `Fields` holds the texts of a field by its source: `email`, `first_name` or `last_name`, or `field_` and the key of a contact field, such as `field_city`.
+- A new `Language` in `UpdateForm` makes a language of the form its default. A language that the form lacks is added first, and the texts of the old default language move to `Translations`. `Content`, `Texts` and `UnsubscribePage.Texts` of the same request then change the texts of the new default language.
+- The default language is refused in `Translations`: change its texts in `Content`, `Texts` and `UnsubscribePage`.
+
+### The unsubscribe page of a form
+
+`UnsubscribePage` gives the unsubscribe page of the form's lists the form's design, its footer links and its texts. `Enabled` turns it on, and the next publish puts it online. A list uses the page of one form: of the published forms that have it on, the one that put it online first.
+
+`Texts` holds only the texts that the form changes, by the `common.FormUnsubscribeText*` keys. A text that is not there is that of the account's default unsubscribe page. Each language in `Translations` has its own `UnsubscribePage.Texts`:
+
+```go
+form, _, err = client.FormsAPI.UpdateForm(ctx, accountID, form.ID, requests.UpdateFormRequest{
+    UnsubscribePage: &requests.FormUnsubscribePageInput{
+        Enabled: ahasend.Bool(true),
+        Texts: map[string]*string{
+            common.FormUnsubscribeTextHeading: ahasend.String("Leaving so soon?"),
+            common.FormUnsubscribeTextNote:    ahasend.String(""), // hides the line under the button
+            common.FormUnsubscribeTextDone:    nil,                // back to the default unsubscribe page's text
+        },
+    },
+})
+```
+
+A nil text is sent as `null` and takes the text back to that of the default unsubscribe page. A pointer to `""` empties a text, which only `common.FormUnsubscribeTextOverline` and `common.FormUnsubscribeTextNote` can be.
+
+### Sign-ups of a form
+
+`GetFormSignups` returns the people who signed up with a form, and the contacts that the API added to a list with double opt-in whose confirmation email the form gives, newest first:
+
+```go
+params := requests.GetFormSignupsParams{Status: ahasend.String(common.FormSignupStatusWaiting)}
+signups, _, err := client.FormsAPI.GetFormSignups(ctx, accountID, form.ID, params)
+if err != nil {
+    log.Fatal(err)
+}
+for _, signup := range signups.Data {
+    log.Printf("%s has until %s to confirm", signup.Email, signup.ExpiresAt)
+}
+```
+
+- `Status` is `common.FormSignupStatusWaiting` until the person confirms, for at most 21 days, after which the sign-up is deleted; `common.FormSignupStatusJoined` while the consent holds for a list; and `common.FormSignupStatusEnded` when it ended for each list. A sign-up with single opt-in is joined at once.
+- Filter with `Email`, `Status`, `FromTime` and `ToTime`, alone or together. The times are those of the sign-up, and both are included.
+- `LastConfirmationEmail` tells whether the email went out, and in `Reason` why it did not.
+- A sign-up that is not waiting has a consent record with the same ID: pass `signup.ID` to `GetConsentRecord`.
 
 ## Consent records
 
@@ -696,6 +762,8 @@ for _, record := range records.Data {
 
 - Records stay when the contact is deleted (`ContactExists` is then false), until the end of the third year after the consent ended for its last list (`KeptUntil`). Delete a record on the consent records page of the dashboard.
 - `Lists` names each list of the record, and why and when the consent for it ended.
+- Filter with `Email`, `ContactID`, `ListID`, `FormID`, `FromTime` and `ToTime`, alone or together. An ID that the account does not have gives an empty page, because the records of a deleted contact, list or form stay. A nil ID filters nothing, so check an ID from an answer that can be nil, such as `ContactID` of a waiting sign-up, before you pass it on: otherwise you read the records of the whole account. An ID of zeros only is refused with 400.
+- `FromTime` and `ToTime` compare with `CreatedAt`, the time of the sign-up, which a confirmation does not change. A person can confirm for 21 days. To read only the new records, set `FromTime` to 21 days before your last read and leave out the records that you have.
 - Scope: `contacts:read`.
 
 ## Domains
@@ -757,7 +825,7 @@ for _, record := range records.Data {
 | `ContactsAPI` | Manage contacts | `GetContacts`, `GetContact`, `CreateContact`, `UpdateContact`, `DeleteContact`, `BatchUpsertContacts` |
 | `ContactFieldsAPI` | Manage the fields that contacts hold values under | `GetContactFields`, `CreateContactField`, `GetContactField`, `UpdateContactField`, `DeleteContactField` |
 | `ListsAPI` | Manage lists and their members | `GetLists`, `CreateList`, `GetList`, `UpdateList`, `DeleteList`, `GetListContacts`, `BatchAddListContacts`, `UpsertListContact`, `DeleteListContact`, `GetContactLists` |
-| `FormsAPI` | Build, publish, and turn on and off sign-up forms | `GetForms`, `CreateForm`, `GetForm`, `UpdateForm`, `DeleteForm`, `PublishForm`, `TurnOnForm`, `TurnOffForm` |
+| `FormsAPI` | Build, publish, and turn on and off sign-up forms, and read their sign-ups | `GetForms`, `CreateForm`, `GetForm`, `UpdateForm`, `DeleteForm`, `PublishForm`, `TurnOnForm`, `TurnOffForm`, `GetFormSignups` |
 | `ConsentRecordsAPI` | Read the proof that people agreed to get email | `GetConsentRecords`, `GetConsentRecord` |
 | `SegmentsAPI` | Manage segments and read their members | `GetSegments`, `CreateSegment`, `PreviewSegment`, `GetSegment`, `UpdateSegment`, `DeleteSegment`, `GetSegmentContacts`, `GetContactSegments` |
 | `EventsAPI` | Send and read custom events of contacts, and give event names the types of their fields | `SendEvent`, `SendEventBatch`, `GetEvents`, `GetEventNames`, `SaveEventName`, `DeleteEventName` |

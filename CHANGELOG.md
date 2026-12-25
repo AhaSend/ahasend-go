@@ -26,9 +26,30 @@ this project adheres to [Semantic Versioning](https://semver.org/).
   `Design.Logo` removes the picture. Single opt-in without a paid plan returns 403
   (`ErrorTypePermission`). The operations need `forms:read`, `forms:write` or `forms:delete`.
   See "Sign-up forms" in the README.
+- A form can have up to 10 languages. `responses.Form`, `requests.CreateFormRequest` and
+  `requests.UpdateFormRequest` have `Translations`, the texts of the languages other than the
+  default one, `Language`, by language code, with `responses.FormTranslation`,
+  `responses.FormTranslationContent`, `responses.FormFieldTexts`, `requests.FormTranslationInput`,
+  `requests.FormTranslationContentInput` and `requests.FormFieldTextsInput`. In an update, a nil
+  language is sent as `null` and removes the language. A new `Language` in an update makes a
+  language of the form its default: a language that the form lacks is added first, and the texts of
+  the old default language move to `Translations`.
+- `UnsubscribePage` of the same three types gives the unsubscribe page of the form's lists the
+  form's design and texts, with `responses.FormUnsubscribePage`,
+  `responses.FormTranslationUnsubscribePage`, `requests.FormUnsubscribePageInput` and
+  `requests.FormTranslationUnsubscribePageInput`. The constants `common.FormUnsubscribeText*` name
+  its texts. In a request, a nil text is sent as `null` and takes the text back to that of the
+  account's default unsubscribe page.
+- `FormsAPI.GetFormSignups` reads the sign-ups of a form, with their status and their last
+  confirmation email, and filters them by `Email`, `Status`, `FromTime` and `ToTime`, with
+  `requests.GetFormSignupsParams`, `responses.FormSignup`, `responses.FormSignupEmail` and
+  `responses.PaginatedFormSignupsResponse`. It needs `forms:read` and `contacts:read`. The
+  constants `common.FormSignupSource*`, `common.FormSignupStatus*` and
+  `common.FormSignupEmailStatus*` name its values.
 - `ConsentRecordsAPI` reads the proof that people agreed to get email: `GetConsentRecords`, which
-  can filter by `Email`, and `GetConsentRecord`, with `requests.GetConsentRecordsParams`,
-  `responses.ConsentRecord`, `responses.ConsentRecordEmail`, `responses.ConsentRecordList` and
+  can filter by `Email`, `ContactID`, `ListID`, `FormID`, `FromTime` and `ToTime`, and
+  `GetConsentRecord`, with `requests.GetConsentRecordsParams`, `responses.ConsentRecord`,
+  `responses.ConsentRecordEmail`, `responses.ConsentRecordList` and
   `responses.PaginatedConsentRecordsResponse`. The operations need `contacts:read`. See
   "Consent records" in the README.
 - The constants `common.OptIn*`, `common.FormState*`, `common.FormFieldSource*`,
