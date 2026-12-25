@@ -2,6 +2,7 @@ package requests
 
 import (
 	"encoding/json"
+	"time"
 
 	"github.com/google/uuid"
 )
@@ -14,19 +15,43 @@ type GetFormsParams struct {
 	Before *string
 }
 
+// GetFormSignupsParams represents the filters and pagination cursors accepted
+// by the sign-ups endpoint of a form. The filters go together: a sign-up has
+// all that they name. After and Before cannot be combined.
+type GetFormSignupsParams struct {
+	Limit  *int32
+	After  *string
+	Before *string
+	// Email finds the sign-ups of one whole address. It is trimmed and
+	// lowercased before it is compared, and "" filters nothing.
+	Email *string
+	// Status is one of the common.FormSignupStatus constants, and "" filters
+	// nothing.
+	Status *string
+	// FromTime is the earliest time of the sign-up (SignedUpAt), included. A
+	// confirmation does not change that time, and a person can confirm for 21
+	// days, so to read only what is new, go back 21 days before your last
+	// read.
+	FromTime *time.Time
+	// ToTime is the latest time of the sign-up (SignedUpAt), included.
+	ToTime *time.Time
+}
+
 // CreateFormRequest represents a new sign-up form. Name, ListIDs and From are
 // required. The fields that the request leaves nil come from the account's
-// Branding and the first texts of the form's language, which is the account's
-// recipient language when Language is nil. The form is off and not
-// published.
+// default unsubscribe page and from AhaSend's texts in the form's language.
+// The form is off and not published.
 type CreateFormRequest struct {
 	// PageName is the name of the form's page in its address on the domain's
 	// own subscription host. Nil gives the form one from its name.
 	PageName *string `json:"page_name,omitempty"`
 	// Name is the name of the form, which only the account sees.
 	Name string `json:"name"`
-	// Language is the language of the form's own texts and of its pages, a
-	// code such as "en" or "de".
+	// Language is the default language of the form, a code such as "en" or
+	// "de". Content, Texts and UnsubscribePage.Texts are in it, and the texts
+	// of the other languages are in Translations. Nil takes the default
+	// language that the account's default unsubscribe page has online, or
+	// English.
 	Language *string `json:"language,omitempty"`
 	// ListIDs are the lists that a sign-up joins, 1 to 50.
 	ListIDs []uuid.UUID `json:"list_ids"`
@@ -47,6 +72,14 @@ type CreateFormRequest struct {
 	OptIn *string `json:"opt_in,omitempty"`
 	// Texts are the texts of the steps after a sign-up.
 	Texts *FormTextsInput `json:"texts,omitempty"`
+	// Translations are the other languages of the form, by language code. Each
+	// one starts with the texts that FormTranslationInput describes, and the
+	// texts that the request names take their place, so an empty
+	// FormTranslationInput adds a language as it is. The default language is
+	// refused here. A form has at most 10 languages.
+	Translations map[string]FormTranslationInput `json:"translations,omitempty"`
+	// UnsubscribePage is the unsubscribe page of the form's lists.
+	UnsubscribePage *FormUnsubscribePageInput `json:"unsubscribe_page,omitempty"`
 	// After is what follows a sign-up: common.FormAfterMessage or
 	// common.FormAfterRedirect.
 	After *string `json:"after,omitempty"`
@@ -59,16 +92,23 @@ type CreateFormRequest struct {
 // that are set are sent, and the others keep their stored values: a nil
 // pointer or a nil slice is left out. A pointer to a value is sent, and a
 // pointer to "" empties a text. A non-nil empty slice is sent and empties the
-// array; an array is replaced as a whole. In From, Content, Design and Texts,
-// each field changes on its own by the same rule, and Design.Image or
-// Design.Logo pointing at "" removes the picture. Visitors see the change
-// after the next publish. The fields are as on CreateFormRequest.
+// array; an array is replaced as a whole. In From, Content, Design, Texts,
+// UnsubscribePage and each language of Translations, each field changes on
+// its own by the same rule, and Design.Image or Design.Logo pointing at ""
+// removes the picture. Two maps send a nil as null: a nil language in
+// Translations removes the language, and a nil text of an unsubscribe page
+// takes the text back to that of the account's default unsubscribe page.
+// Visitors see the change after the next publish. The fields are as on
+// CreateFormRequest.
 type UpdateFormRequest struct {
 	PageName *string `json:"page_name,omitempty"`
 	Name     *string `json:"name,omitempty"`
-	// Language first changes the texts that are still the first texts of the
-	// old language into those of the new one, and then the texts that the
-	// request names.
+	// Language makes a language of the form its default. A language that the
+	// form lacks is first added with the texts that FormTranslationInput
+	// describes, and the texts of the old default language move to
+	// Translations. This comes before the other fields of the request, so
+	// Content, Texts and UnsubscribePage.Texts change the texts of the new
+	// default language.
 	Language  *string           `json:"language,omitempty"`
 	ListIDs   []uuid.UUID       `json:"list_ids,omitempty"`
 	LetChoose *bool             `json:"let_choose,omitempty"`
@@ -80,10 +120,18 @@ type UpdateFormRequest struct {
 	// has single opt-in keeps who turned it on. common.OptInDouble drops who
 	// turned single opt-in on, so a later single needs a paid plan again and
 	// records the key of that request.
-	OptIn       *string         `json:"opt_in,omitempty"`
-	Texts       *FormTextsInput `json:"texts,omitempty"`
-	After       *string         `json:"after,omitempty"`
-	RedirectURL *string         `json:"redirect_url,omitempty"`
+	OptIn *string         `json:"opt_in,omitempty"`
+	Texts *FormTextsInput `json:"texts,omitempty"`
+	// Translations changes the languages of the form other than the default,
+	// by language code. A language changes the texts that it names, each on
+	// its own. A language that the form lacks is added with AhaSend's texts in
+	// place of those that it leaves out. A nil language is sent as null and
+	// removes the language: map[string]*FormTranslationInput{"fr": nil}. A
+	// language that the map does not name stays as it is.
+	Translations    map[string]*FormTranslationInput `json:"translations,omitempty"`
+	UnsubscribePage *FormUnsubscribePageInput        `json:"unsubscribe_page,omitempty"`
+	After           *string                          `json:"after,omitempty"`
+	RedirectURL     *string                          `json:"redirect_url,omitempty"`
 }
 
 // MarshalJSON sends ListIDs whenever it is not nil, also when it is empty.
@@ -234,6 +282,71 @@ type FormTextsInput struct {
 	EmailButton   *string `json:"email_button,omitempty"`
 	ThanksHeading *string `json:"thanks_heading,omitempty"`
 	ThanksText    *string `json:"thanks_text,omitempty"`
+}
+
+// FormTranslationInput are the texts of a form in one of its other languages.
+// A text that is left out, by a nil field or a key that is not in the Texts of
+// UnsubscribePage, keeps its value. In a language that the form lacks, it is
+// AhaSend's text in that language, with these exceptions: Overline and Notes
+// are empty, the texts of a contact field are those of the default language,
+// and a text of UnsubscribePage is that of the account's default unsubscribe
+// page.
+type FormTranslationInput struct {
+	Content         *FormTranslationContentInput         `json:"content,omitempty"`
+	Texts           *FormTextsInput                      `json:"texts,omitempty"`
+	UnsubscribePage *FormTranslationUnsubscribePageInput `json:"unsubscribe_page,omitempty"`
+}
+
+// FormTranslationContentInput are the texts of a form itself in one language.
+// The other parts of the content, such as the choices of a field and the
+// links, are the same in every language. See responses.FormContent for each
+// text.
+type FormTranslationContentInput struct {
+	Overline *string `json:"overline,omitempty"`
+	Heading  *string `json:"heading,omitempty"`
+	Text     *string `json:"text,omitempty"`
+	Button   *string `json:"button,omitempty"`
+	Consent  *string `json:"consent,omitempty"`
+	Notes    *string `json:"notes,omitempty"`
+	// Fields are the texts of the fields that the request changes, by field:
+	// common.FormFieldSourceEmail, common.FormFieldSourceFirstName,
+	// common.FormFieldSourceLastName, or "field_" and the key of a contact
+	// field, such as "field_city". The texts of a field that the form does not
+	// have are dropped.
+	Fields map[string]FormFieldTextsInput `json:"fields,omitempty"`
+}
+
+// FormFieldTextsInput are the texts of a form's field in one language. A nil
+// text keeps its value. In a language that the form lacks, the texts of a
+// contact field start as those of the default language.
+type FormFieldTextsInput struct {
+	Label       *string `json:"label,omitempty"`
+	Placeholder *string `json:"placeholder,omitempty"`
+}
+
+// FormUnsubscribePageInput is the unsubscribe page of a form's lists. See
+// responses.FormUnsubscribePage.
+type FormUnsubscribePageInput struct {
+	// Enabled is whether the unsubscribe page of the form's lists shows the
+	// form's design, footer links and texts. Nil keeps its value, which is
+	// false for a new form.
+	Enabled *bool `json:"enabled,omitempty"`
+	// Texts are the texts that the request changes in the form's default
+	// language, by the common.FormUnsubscribeText constants. A nil text is
+	// sent as null and takes the text back to that of the account's default
+	// unsubscribe page. A pointer to "" empties the text, which only
+	// common.FormUnsubscribeTextOverline and common.FormUnsubscribeTextNote
+	// can be: it hides their line. A text that the map does not name stays as
+	// it is.
+	Texts map[string]*string `json:"texts,omitempty"`
+}
+
+// FormTranslationUnsubscribePageInput are the texts of the unsubscribe page in
+// one of the form's other languages. Enabled of the form's
+// FormUnsubscribePageInput is for every language.
+type FormTranslationUnsubscribePageInput struct {
+	// Texts are as on FormUnsubscribePageInput, in this language.
+	Texts map[string]*string `json:"texts,omitempty"`
 }
 
 // sentSlice returns a pointer to values, which is sent also when values is

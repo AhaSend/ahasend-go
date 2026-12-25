@@ -11,6 +11,7 @@ import (
 	"net/http"
 	"os"
 	"testing"
+	"time"
 
 	"github.com/AhaSend/ahasend-go"
 	"github.com/AhaSend/ahasend-go/internal/prismmock"
@@ -46,9 +47,19 @@ func Test_ahasend_ConsentRecordsAPIService(t *testing.T) {
 	}
 
 	t.Run("GetConsentRecords", func(t *testing.T) {
+		contactID := uuid.MustParse("11111111-1111-4111-8111-111111111111")
+		listID := uuid.MustParse("22222222-2222-4222-8222-222222222222")
+		formID := uuid.MustParse("44444444-4444-4444-8444-444444444444")
+		fromTime := time.Date(2026, 12, 1, 0, 0, 0, 0, time.UTC)
+		toTime := time.Date(2026, 12, 31, 0, 0, 0, 0, time.UTC)
 		response, httpResponse, err := apiClient.ConsentRecordsAPI.GetConsentRecords(auth, accountID, requests.GetConsentRecordsParams{
-			Email: ahasend.String("ada@example.com"),
-			Limit: ahasend.Int32(10),
+			Email:     ahasend.String("ada@example.com"),
+			ContactID: &contactID,
+			ListID:    &listID,
+			FormID:    &formID,
+			FromTime:  &fromTime,
+			ToTime:    &toTime,
+			Limit:     ahasend.Int32(10),
 		})
 		validatePrismResponse(t, http.StatusOK, response, httpResponse, err)
 	})

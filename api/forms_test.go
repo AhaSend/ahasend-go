@@ -11,6 +11,7 @@ import (
 	"net/http"
 	"os"
 	"testing"
+	"time"
 
 	"github.com/AhaSend/ahasend-go"
 	"github.com/AhaSend/ahasend-go/internal/prismmock"
@@ -75,6 +76,16 @@ func Test_ahasend_FormsAPIService(t *testing.T) {
 				ButtonPlace: ahasend.String(common.FormButtonPlaceBelow),
 			},
 			Texts: &requests.FormTextsInput{EmailSubject: ahasend.String("Confirm your sign-up")},
+			Translations: map[string]requests.FormTranslationInput{"de": {
+				Content: &requests.FormTranslationContentInput{
+					Heading: ahasend.String("Unsere News, jeden Monat"),
+					Fields:  map[string]requests.FormFieldTextsInput{common.FormFieldSourceEmail: {Label: ahasend.String("E-Mail")}},
+				},
+			}},
+			UnsubscribePage: &requests.FormUnsubscribePageInput{
+				Enabled: ahasend.Bool(true),
+				Texts:   map[string]*string{common.FormUnsubscribeTextHeading: ahasend.String("Leaving so soon?")},
+			},
 			After: ahasend.String(common.FormAfterMessage),
 		}, WithIdempotencyKey("prism-create-form"))
 		validatePrismResponse(t, http.StatusCreated, response, httpResponse, err)
@@ -91,6 +102,15 @@ func Test_ahasend_FormsAPIService(t *testing.T) {
 			RedirectURL: ahasend.String(""),
 			Content:     &requests.FormContentInput{Notes: ahasend.String(""), Footer: []requests.FormFooterLinkInput{}},
 			Design:      &requests.FormDesignInput{Image: ahasend.String("")},
+			Translations: map[string]*requests.FormTranslationInput{
+				"de": {UnsubscribePage: &requests.FormTranslationUnsubscribePageInput{
+					Texts: map[string]*string{common.FormUnsubscribeTextNote: ahasend.String(""), common.FormUnsubscribeTextDone: nil},
+				}},
+				"fr": nil,
+			},
+			UnsubscribePage: &requests.FormUnsubscribePageInput{
+				Texts: map[string]*string{common.FormUnsubscribeTextNote: ahasend.String(""), common.FormUnsubscribeTextDone: nil},
+			},
 		}, WithIdempotencyKey("prism-update-form"))
 		validatePrismResponse(t, http.StatusOK, response, httpResponse, err)
 	})
@@ -112,6 +132,19 @@ func Test_ahasend_FormsAPIService(t *testing.T) {
 
 	t.Run("TurnOffForm", func(t *testing.T) {
 		response, httpResponse, err := apiClient.FormsAPI.TurnOffForm(auth, accountID, formID)
+		validatePrismResponse(t, http.StatusOK, response, httpResponse, err)
+	})
+
+	t.Run("GetFormSignups", func(t *testing.T) {
+		fromTime := time.Date(2026, 12, 1, 0, 0, 0, 0, time.UTC)
+		toTime := time.Date(2026, 12, 31, 0, 0, 0, 0, time.UTC)
+		response, httpResponse, err := apiClient.FormsAPI.GetFormSignups(auth, accountID, formID, requests.GetFormSignupsParams{
+			Limit:    ahasend.Int32(10),
+			Email:    ahasend.String("ada@example.com"),
+			Status:   ahasend.String(common.FormSignupStatusWaiting),
+			FromTime: &fromTime,
+			ToTime:   &toTime,
+		})
 		validatePrismResponse(t, http.StatusOK, response, httpResponse, err)
 	})
 }

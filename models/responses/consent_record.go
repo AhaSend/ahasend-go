@@ -26,8 +26,8 @@ type ConsentRecord struct {
 	ContactExists bool `json:"contact_exists"`
 	// Email is the address at the time of the sign-up.
 	Email string `json:"email"`
-	// Language is the language of the form, or of the contact for your own
-	// proof. It is empty when it is not known.
+	// Language is the language of the texts that the person saw, or of the
+	// contact for your own proof. It is empty when it is not known.
 	Language string `json:"language"`
 	// ConsentText is the exact consent text that the person agreed to.
 	ConsentText string `json:"consent_text"`
@@ -54,7 +54,9 @@ type ConsentRecord struct {
 	// consent ended for its last list. It is nil while the consent holds for
 	// a list.
 	KeptUntil *string `json:"kept_until"`
-	// CreatedAt is when the record was stored.
+	// CreatedAt is when the sign-up was stored, or your own proof. A
+	// confirmation does not change it, so a record can be up to 21 days older
+	// than the confirmation that made it.
 	CreatedAt time.Time `json:"created_at"`
 }
 

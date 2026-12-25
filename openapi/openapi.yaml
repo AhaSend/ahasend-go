@@ -181,8 +181,12 @@ info:
     consent ended for each list. A record never changes; only the end of a
     list is added. It is kept until the end of the third year after the year
     in which the consent ended for its last list, also when the contact is
-    deleted. Read records with `contacts:read`; a record is deleted only on
-    the consent records page of the dashboard.
+    deleted. Read records with `contacts:read`, by address, contact, list,
+    form or time; a record is deleted only on the consent records page of the
+    dashboard. A sign-up becomes a record when the person confirms, and keeps
+    the `created_at` of the sign-up. A person can confirm for 21 days, so to
+    read only the new records, give a `from_time` 21 days before your last
+    read and leave out the records that you have.
 
     If your own form or app collected the consent, send it as `consent` with
     an add that names `subscription_status` `confirmed`, on any list and also
@@ -211,7 +215,7 @@ info:
     spam, gets no more marketing email from the account.
 
     ### Form Scopes
-    - `forms:read` - Read sign-up forms
+    - `forms:read` - Read sign-up forms, and with `contacts:read` their sign-ups
     - `forms:write` - Create, change and publish sign-up forms, and turn them on and off
     - `forms:delete` - Delete sign-up forms
 
@@ -226,7 +230,17 @@ info:
     see it. A publish of content that failed the last check fails again at
     once, without a new check, until the content changes. A form that did
     not pass the check, or that an admin blocked, shows the text that the
-    editor shows, never the reason.
+    editor shows, never what the check found.
+
+    List Form Sign-ups returns the people who signed up with a form, and the
+    contacts that the API added to a list with double opt-in, whose
+    confirmation email the form gives. A sign-up is `waiting` until the person
+    confirms it, for at most 21 days, after which it is deleted; `joined` once
+    they are on the lists; and `ended` when their consent ended for each list
+    of the sign-up. A sign-up with single opt-in is `joined` at once. The
+    sign-ups hold people's addresses, so reading them needs `contacts:read` in
+    addition to `forms:read`. The proof of a sign-up that is not `waiting` is
+    the consent record with the same ID.
 
     `urls`, `embed_code` and `html_code` are those of the published version,
     and of the draft before the first publish. A picture of the design
@@ -235,13 +249,41 @@ info:
     the dashboard.
 
     A create needs `name`, `list_ids` and `from`; the other fields come from
-    the account's Branding and the first texts of the form's language. An
+    the account's default unsubscribe page and from our texts in the form's
+    language. A create without `language` makes a form in the default
+    language that the default unsubscribe page has online, or in English. An
     update changes the fields that it names: each field of an object on its
     own, an array as a whole, and `null` empties a text, a number, an array
-    or a picture. A new `language` changes the texts that are still the
-    first texts of the old language into those of the new one, and then the
-    texts that the request names take their place. `id`, `state`,
-    `publish` and the other fields that only AhaSend sets are refused.
+    or a picture. `id`, `state`, `publish` and the other fields that only
+    AhaSend sets are refused.
+
+    A form has a default language, `language`, whose texts are in `content`,
+    `texts` and `unsubscribe_page.texts`, and at most nine other languages,
+    whose texts are in `translations` by language code. A new `language`
+    makes a language of the form its default: a language that the form lacks
+    is first added with our texts in that language, and the texts of the old
+    default language move to `translations`. This comes before the other
+    fields of the request, so `content`, `texts` and `unsubscribe_page.texts`
+    change the texts of the new default language. A language in
+    `translations` changes as the form does, each text on its own; a language
+    that the form lacks is added with our texts in place of the texts that
+    the request leaves out, and the `label` and `placeholder` of a contact
+    field start as those of the default language. In an update, `null` for a
+    language removes it; a create refuses it. The default language is refused
+    in `translations`. `html_code` is in the default language.
+
+    `unsubscribe_page` is the unsubscribe page of the form's lists. When the
+    published version has `enabled` on, the unsubscribe page of the form's
+    lists shows the form's design, the links at the foot of its page and its
+    texts. A list uses the page of one form: of the forms whose published
+    version has `enabled` on and has the list, the one that put it online
+    first. A new form has `enabled` off. `unsubscribe_page.texts` has only
+    the texts of the page that the form changes, as does
+    `unsubscribe_page.texts` of each language in `translations`. A text that
+    is left out is the text of the account's default unsubscribe page in that
+    language, so a language that the form lacks is added without texts of the
+    page. `null` for a text of the page takes it back to the text of the
+    default unsubscribe page.
 
     On a paid plan, a create or an update with `opt_in` `single` turns single
     opt-in on: the form keeps the label of the API key that turned it on, in
@@ -597,7 +639,7 @@ components:
         refusals, by their messages:
         - `The form is being changed. Try again in a moment.`
         - `An account can have at most 100 forms. Delete a form to add another.` (Create Form)
-        - `This form did not pass an automated content check. You can change it, or contact support if you believe this is an error.` for a form that an admin blocked (Publish Form, Turn On Form)
+        - `We turned off this form because it breaks our Terms of Use. Contact support if you believe this is an error.` for a form that an admin blocked (Publish Form, Turn On Form)
         - `Publish the form before you turn it on.` (Turn On Form)
         - `Used by lists: A, B. Change those lists first.` (Turn Off Form)
         - `Forms need the key of the unsubscribe links.` (Publish Form, Turn On Form)
@@ -5079,7 +5121,10 @@ components:
         created_at:
           type: string
           format: date-time
-          description: When the record was stored
+          description: |
+            When the sign-up was stored, or your own proof. A confirmation does
+            not change it, so a record can be up to 21 days older than the
+            confirmation that made it
 
     ConsentRecordEmail:
       type: object
@@ -5179,6 +5224,8 @@ components:
         - single_accepted_by
         - single_accepted_at
         - texts
+        - translations
+        - unsubscribe_page
         - after
         - redirect_url
         - urls
@@ -5209,7 +5256,7 @@ components:
         language:
           type: string
           enum: [en, bg, cs, da, de, el, es, et, fi, fr, hr, hu, it, lt, lv, nb, nl, pl, pt, ro, sk, sl, sv]
-          description: 'The language of the form''s own texts and of its pages, a code such as `en` or `de`'
+          description: 'The default language of the form, a code such as `en` or `de`, whose texts are in `content`, `texts` and `unsubscribe_page.texts`; those of the other languages are in `translations`'
         state:
           type: string
           enum: ['off', live]
@@ -5243,6 +5290,14 @@ components:
           description: 'When single opt-in was turned on; null for double opt-in'
         texts:
           $ref: '#/components/schemas/FormTexts'
+        translations:
+          type: object
+          maxProperties: 9
+          additionalProperties:
+            $ref: '#/components/schemas/FormTranslation'
+          description: 'The texts of the form''s other languages, by language code such as `de`; at most nine, as a form has at most 10 languages'
+        unsubscribe_page:
+          $ref: '#/components/schemas/FormUnsubscribePage'
         after:
           type: string
           enum: [message, redirect]
@@ -5257,7 +5312,7 @@ components:
           description: 'The script that shows the form on a website'
         html_code:
           type: string
-          description: 'The HTML of the form, which posts to its page'
+          description: 'The HTML of the form in its default language, which posts to its page'
         unpublished_changes:
           type: boolean
           description: 'Whether the draft has changes that are not published; always true before the first publish'
@@ -5491,10 +5546,10 @@ components:
           description: 'The color of the border of the fields, as `#rrggbb`'
         heading_font:
           type: string
-          description: 'The key of the font of the heading; the font must have the letters of the form''s language'
+          description: 'The key of the font of the heading; a page in a language whose letters the font does not have shows Inter in its place'
         body_font:
           type: string
-          description: 'The key of the font of the other texts; the font must have the letters of the form''s language'
+          description: 'The key of the font of the other texts; a page in a language whose letters the font does not have shows Inter in its place'
         heading_size:
           type: string
           enum: [s, m, l]
@@ -5559,6 +5614,142 @@ components:
         thanks_text:
           type: string
           description: 'The text of the thank-you page'
+
+    FormTranslation:
+      type: object
+      additionalProperties: false
+      description: |
+        The texts of a form in one of its other languages, as the default
+        language has them in `content`, `texts` and `unsubscribe_page`.
+      required:
+        - content
+        - texts
+        - unsubscribe_page
+      properties:
+        content:
+          $ref: '#/components/schemas/FormTranslationContent'
+        texts:
+          $ref: '#/components/schemas/FormTexts'
+        unsubscribe_page:
+          $ref: '#/components/schemas/FormTranslationUnsubscribePage'
+
+    FormTranslationContent:
+      type: object
+      additionalProperties: false
+      description: |
+        The texts of the form itself in one language. The other parts of the
+        content, such as the choices of a field and the links, are the same in
+        every language.
+      required:
+        - overline
+        - heading
+        - text
+        - button
+        - consent
+        - notes
+        - fields
+      properties:
+        overline:
+          type: string
+          description: 'The short text above the heading'
+        heading:
+          type: string
+          description: 'The heading of the form'
+        text:
+          type: string
+          description: 'The text below the heading'
+        button:
+          type: string
+          description: 'The text of the button'
+        consent:
+          type: string
+          description: 'The consent text that the form shows and that a consent record keeps'
+        notes:
+          type: string
+          description: 'The small text below the button'
+        fields:
+          type: object
+          additionalProperties:
+            $ref: '#/components/schemas/FormFieldTexts'
+          description: 'The texts of each field of the form, by field: `email`, `first_name`, `last_name`, or `field_` and the key of a contact field'
+
+    FormFieldTexts:
+      type: object
+      additionalProperties: false
+      description: |
+        The texts of a field in one language.
+      required:
+        - label
+        - placeholder
+      properties:
+        label:
+          type: string
+          description: 'The label of the field'
+        placeholder:
+          type: string
+          description: 'The text in the empty field'
+
+    FormUnsubscribePage:
+      type: object
+      additionalProperties: false
+      description: |
+        The unsubscribe page of the form's lists: the switch, and the texts of
+        the page in the default language that the form changes.
+      required:
+        - enabled
+        - texts
+      properties:
+        enabled:
+          type: boolean
+          description: 'Whether the unsubscribe page of the form''s lists shows the form''s design, the links at the foot of its page and its texts, once a publish puts it online. A list uses the page of one form: of the forms whose published version has it on and has the list, the one that put it online first. A new form has it off'
+        texts:
+          $ref: '#/components/schemas/FormUnsubscribeTexts'
+
+    FormTranslationUnsubscribePage:
+      type: object
+      additionalProperties: false
+      description: |
+        The texts of the unsubscribe page in one of the form's other languages
+        that the form changes. `enabled` of the form's `unsubscribe_page` is
+        for every language.
+      required:
+        - texts
+      properties:
+        texts:
+          $ref: '#/components/schemas/FormUnsubscribeTexts'
+
+    FormUnsubscribeTexts:
+      type: object
+      additionalProperties: false
+      description: |
+        The texts of the unsubscribe page in one language that the form
+        changes. A text that is left out is the text of the account's default
+        unsubscribe page in that language.
+      properties:
+        overline:
+          type: string
+          description: 'The short line above the heading, where `{list}` shows the name of the list; empty hides the line'
+        heading:
+          type: string
+          description: 'The heading of the page'
+        button:
+          type: string
+          description: 'The text of the unsubscribe button'
+        note:
+          type: string
+          description: 'The line under the button; empty hides the line'
+        everything:
+          type: string
+          description: 'The text of the link that unsubscribes from everything'
+        choices_line:
+          type: string
+          description: 'The line above the lists'
+        save:
+          type: string
+          description: 'The text of the button that saves the choice of lists'
+        done:
+          type: string
+          description: 'The heading after an unsubscribe'
 
     FormURLs:
       type: object
@@ -5765,10 +5956,10 @@ components:
           description: 'The color of the border of the fields, as `#rrggbb`'
         heading_font:
           type: [string, 'null']
-          description: 'The key of the font of the heading; the font must have the letters of the form''s language'
+          description: 'The key of the font of the heading; a page in a language whose letters the font does not have shows Inter in its place'
         body_font:
           type: [string, 'null']
-          description: 'The key of the font of the other texts; the font must have the letters of the form''s language'
+          description: 'The key of the font of the other texts; a page in a language whose letters the font does not have shows Inter in its place'
         heading_size:
           type: [string, 'null']
           enum: [s, m, l]
@@ -5827,13 +6018,136 @@ components:
           type: [string, 'null']
           description: 'The text of the thank-you page'
 
+    FormTranslationInput:
+      type: object
+      additionalProperties: false
+      description: |
+        The texts of a form in one of its other languages. An omitted property
+        keeps its value, or for a language that the form lacks is our text in
+        that language, and the text of the default unsubscribe page for a text
+        of `unsubscribe_page`. `null` empties a text, takes a text of
+        `unsubscribe_page` back to the text of the default unsubscribe page,
+        and is refused for an object.
+      properties:
+        content:
+          $ref: '#/components/schemas/FormTranslationContentInput'
+        texts:
+          $ref: '#/components/schemas/FormTextsInput'
+        unsubscribe_page:
+          $ref: '#/components/schemas/FormTranslationUnsubscribePageInput'
+
+    FormTranslationContentInput:
+      type: object
+      additionalProperties: false
+      description: |
+        The texts of the form itself in one language. An omitted property keeps
+        its value; `null` empties a text and is refused for an object.
+      properties:
+        overline:
+          type: [string, 'null']
+          description: 'The short text above the heading'
+        heading:
+          type: [string, 'null']
+          description: 'The heading of the form'
+        text:
+          type: [string, 'null']
+          description: 'The text below the heading'
+        button:
+          type: [string, 'null']
+          description: 'The text of the button'
+        consent:
+          type: [string, 'null']
+          description: 'The consent text that the form shows and that a consent record keeps'
+        notes:
+          type: [string, 'null']
+          description: 'The small text below the button'
+        fields:
+          type: object
+          additionalProperties:
+            $ref: '#/components/schemas/FormFieldTextsInput'
+          description: 'The texts of the fields that the request changes, by field: `email`, `first_name`, `last_name`, or `field_` and the key of a contact field. The texts of a field that the form does not have are dropped'
+
+    FormFieldTextsInput:
+      type: object
+      additionalProperties: false
+      description: |
+        The texts of a field in one language. An omitted property keeps its
+        value; `null` empties a text.
+      properties:
+        label:
+          type: [string, 'null']
+          description: 'The label of the field'
+        placeholder:
+          type: [string, 'null']
+          description: 'The text in the empty field'
+
+    FormUnsubscribePageInput:
+      type: object
+      additionalProperties: false
+      description: |
+        The unsubscribe page of the form's lists: the switch, and the texts of
+        the page in the default language. An omitted property keeps its value;
+        `null` is refused for `enabled` and `texts`.
+      properties:
+        enabled:
+          type: boolean
+          description: 'Whether the unsubscribe page of the form''s lists shows the form''s design, the links at the foot of its page and its texts, once a publish puts it online. A list uses the page of one form: of the forms whose published version has it on and has the list, the one that put it online first. A new form has it off'
+        texts:
+          $ref: '#/components/schemas/FormUnsubscribeTextsInput'
+
+    FormTranslationUnsubscribePageInput:
+      type: object
+      additionalProperties: false
+      description: |
+        The texts of the unsubscribe page in one of the form's other languages.
+        `enabled` of the form's `unsubscribe_page` is for every language, so a
+        language refuses it. An omitted property keeps its value; `null` for
+        `texts` is refused.
+      properties:
+        texts:
+          $ref: '#/components/schemas/FormUnsubscribeTextsInput'
+
+    FormUnsubscribeTextsInput:
+      type: object
+      additionalProperties: false
+      description: |
+        The texts of the unsubscribe page in one language that the request
+        changes, each on its own. An omitted text keeps its value; `null` takes
+        a text back to the text of the account's default unsubscribe page.
+      properties:
+        overline:
+          type: [string, 'null']
+          description: 'The short line above the heading, where `{list}` shows the name of the list; empty hides the line'
+        heading:
+          type: [string, 'null']
+          description: 'The heading of the page'
+        button:
+          type: [string, 'null']
+          description: 'The text of the unsubscribe button'
+        note:
+          type: [string, 'null']
+          description: 'The line under the button; empty hides the line'
+        everything:
+          type: [string, 'null']
+          description: 'The text of the link that unsubscribes from everything'
+        choices_line:
+          type: [string, 'null']
+          description: 'The line above the lists'
+        save:
+          type: [string, 'null']
+          description: 'The text of the button that saves the choice of lists'
+        done:
+          type: [string, 'null']
+          description: 'The heading after an unsubscribe'
+
     CreateFormRequest:
       type: object
       additionalProperties: false
       description: |
         A new form. The fields that the request leaves out come from the
-        account's Branding and the first texts of the form's language, which is
-        the account's recipient language when the request names none.
+        account's default unsubscribe page and from our texts in the form's
+        language, which is the default language that the default
+        unsubscribe page has online when the request names none, or English.
       required:
         - name
         - list_ids
@@ -5848,7 +6162,7 @@ components:
         language:
           type: string
           enum: [en, bg, cs, da, de, el, es, et, fi, fr, hr, hu, it, lt, lv, nb, nl, pl, pt, ro, sk, sl, sv]
-          description: 'The language of the form''s own texts and of its pages, a code such as `en` or `de`'
+          description: 'The default language of the form, a code such as `en` or `de`, whose texts are in `content`, `texts` and `unsubscribe_page.texts`; those of the other languages are in `translations`'
         list_ids:
           type: array
           items:
@@ -5871,6 +6185,13 @@ components:
           description: '`double` sends a confirmation email after a sign-up; `single` adds people at once, on a paid plan only'
         texts:
           $ref: '#/components/schemas/FormTextsInput'
+        translations:
+          type: object
+          additionalProperties:
+            $ref: '#/components/schemas/FormTranslationInput'
+          description: 'The other languages of the form, by language code such as `de`. Each one starts with our texts in that language, and the texts that the request names take their place. The default language and `null` for a language are refused. A form has at most 10 languages'
+        unsubscribe_page:
+          $ref: '#/components/schemas/FormUnsubscribePageInput'
         after:
           type: string
           enum: [message, redirect]
@@ -5886,7 +6207,10 @@ components:
         The fields of the draft that the update changes. Each field of an object
         changes on its own and an array is replaced as a whole. An omitted
         property keeps its value; `null` empties a text, a number, an array or a
-        picture, and is refused for an object and a boolean.
+        picture, and is refused for an object and a boolean. `null` for a
+        language in `translations` removes that language, and `null` for a
+        text of `unsubscribe_page` takes it back to the text of the default
+        unsubscribe page.
       properties:
         page_name:
           type: [string, 'null']
@@ -5897,7 +6221,7 @@ components:
         language:
           type: string
           enum: [en, bg, cs, da, de, el, es, et, fi, fr, hr, hu, it, lt, lv, nb, nl, pl, pt, ro, sk, sl, sv]
-          description: 'The language of the form''s own texts and of its pages, a code such as `en` or `de`'
+          description: 'The default language of the form, a code such as `en` or `de`. A new one makes a language of the form its default, which the form first gets with our texts in that language when it lacks it; the texts of the old default language move to `translations`. `content`, `texts` and `unsubscribe_page.texts` of the request then change the texts of the new default language'
         list_ids:
           type: [array, 'null']
           items:
@@ -5920,6 +6244,15 @@ components:
           description: '`double` sends a confirmation email after a sign-up; `single` adds people at once, on a paid plan only'
         texts:
           $ref: '#/components/schemas/FormTextsInput'
+        translations:
+          type: object
+          additionalProperties:
+            oneOf:
+              - $ref: '#/components/schemas/FormTranslationInput'
+              - type: 'null'
+          description: 'The languages of the form other than the default, by language code such as `de`. A language changes the texts that it names, each on its own, and a language that the form lacks is added with our texts in that language in place of those that it leaves out. `null` removes a language. The default language is refused. A form has at most 10 languages'
+        unsubscribe_page:
+          $ref: '#/components/schemas/FormUnsubscribePageInput'
         after:
           type: string
           enum: [message, redirect]
@@ -5944,6 +6277,151 @@ components:
           type: array
           items:
             $ref: '#/components/schemas/Form'
+        pagination:
+          $ref: '#/components/schemas/ContactPagination'
+
+    FormSignup:
+      type: object
+      additionalProperties: false
+      description: |
+        A sign-up of a form: a person who sent the form, or a contact that the
+        API added to a list with double opt-in, whose confirmation email the
+        form gives.
+      required:
+        - object
+        - id
+        - form_id
+        - source
+        - status
+        - email
+        - contact_id
+        - page_url
+        - signed_up_at
+        - confirmed_at
+        - expires_at
+        - sandbox
+        - last_confirmation_email
+      properties:
+        object:
+          type: string
+          enum: [form_signup]
+          description: Object type identifier
+        id:
+          type: string
+          format: uuid
+          description: |
+            Unique identifier for the sign-up, and for its consent record once
+            the sign-up is not `waiting`
+        form_id:
+          type: string
+          format: uuid
+          description: The form
+        source:
+          type: string
+          enum: [form, api]
+          description: |
+            `form` for a person who sent the form, and `api` for a contact that
+            the API added to a list with double opt-in
+        status:
+          type: string
+          enum: [waiting, joined, ended]
+          description: |
+            `waiting` until the person confirms, `joined` while the consent
+            holds for a list of the sign-up, and `ended` when it ended for each
+            of them
+        email:
+          type: string
+          format: email
+          description: The address at the time of the sign-up
+        contact_id:
+          type: [string, 'null']
+          format: uuid
+          description: |
+            The contact who joined. For a sign-up with the form it is null while
+            the sign-up is `waiting`, also when a contact has the address. For
+            a sign-up of the API it is the contact that was added. It stays
+            after the contact is deleted.
+        page_url:
+          type: [string, 'null']
+          description: The page where the person signed up; null for a sign-up of the API
+        signed_up_at:
+          type: string
+          format: date-time
+          description: When the person signed up, or was added through the API
+        confirmed_at:
+          type: [string, 'null']
+          format: date-time
+          description: |
+            When the person confirmed; null while the sign-up is `waiting`, and
+            when they joined at once with single opt-in
+        expires_at:
+          type: [string, 'null']
+          format: date-time
+          description: |
+            When a `waiting` sign-up is deleted if nobody confirms it, 21 days
+            after the sign-up; null for the others
+        sandbox:
+          type: boolean
+          description: |
+            Whether the confirmation emails go to the sandbox, as those of an
+            API key whose sending mode is sandbox do. Such a sign-up is in this
+            list and is not counted in `signups` and `confirmations` of the
+            form.
+        last_confirmation_email:
+          oneOf:
+            - $ref: '#/components/schemas/FormSignupEmail'
+            - type: 'null'
+          description: |
+            The last confirmation email of the sign-up; null without one, as
+            with single opt-in
+
+    FormSignupEmail:
+      type: object
+      additionalProperties: false
+      description: The last confirmation email of a sign-up
+      required: [status, reason, message_id, sent_at]
+      properties:
+        status:
+          type: string
+          enum: [queued, sent, failed]
+          description: |
+            `queued` until the email goes out, `sent` once it did, and `failed`
+            when it can't be sent
+        reason:
+          type: [string, 'null']
+          description: |
+            Why the email failed. A `queued` email can have a reason too: that
+            of a try that failed and is made again. Null without one
+        message_id:
+          type: [string, 'null']
+          format: uuid
+          description: |
+            The message of the email, for Get Message. It is set just before
+            the email goes out, so a read of the message can answer 404, as it
+            does once the message log no longer has it. Null until then, so
+            also for an email that failed earlier, such as one to a suppressed
+            address
+        sent_at:
+          type: [string, 'null']
+          format: date-time
+          description: When the email went out; null until then
+
+    PaginatedFormSignupsResponse:
+      type: object
+      additionalProperties: false
+      required:
+        - object
+        - data
+        - pagination
+      properties:
+        object:
+          type: string
+          enum: [list]
+          description: Object type identifier
+        data:
+          type: array
+          items:
+            $ref: '#/components/schemas/FormSignup'
         pagination:
           $ref: '#/components/schemas/ContactPagination'
 
@@ -19653,8 +20131,8 @@ paths:
         A `form_id` that names a form that is not live is refused with a 409
         that carries no idempotency headers. The message says what to do: turn
         the form on, or publish it first. A form that AhaSend blocked
-        (`publish.status` `blocked`) answers the text of a failed content
-        check; contact support about it.
+        (`publish.status` `blocked`) answers
+        `We turned off this form because it breaks our Terms of Use. Contact support if you believe this is an error.`
 
         The optional `Idempotency-Key` follows the ordinary 24-hour v2 replay
         contract. An identical request replays the same status and semantically
@@ -20010,8 +20488,8 @@ paths:
           description: |
             The request changes `opt_in` or `form_id` to a form that is not
             live. The message says what to do: turn the form on, or publish it
-            first. A form that AhaSend blocked answers the text of a failed
-            content check; contact support about it.
+            first. A form that AhaSend blocked answers
+            `We turned off this form because it breaks our Terms of Use. Contact support if you believe this is an error.`
           content:
             application/json:
               schema:
@@ -21022,8 +21500,10 @@ paths:
       summary: List Consent Records
       description: |
         Returns the account's consent records, newest first, also those of
-        deleted contacts (see Consent records). A record past its keeping is
-        gone. `after` and `before` are mutually exclusive.
+        deleted contacts, lists and forms (see Consent records). A record past
+        its keeping is gone. The filters go together: a record has all that
+        they name. An ID that the account does not have gives an empty page.
+        `after` and `before` are mutually exclusive.
       operationId: getConsentRecords
       tags:
         - Consent Records
@@ -21043,6 +21523,47 @@ paths:
             not UTF-8 or that holds a NUL character is a 400.
           schema:
             type: string
+        - name: contact_id
+          in: query
+          description: |
+            The records of one contact, also those from before the contact got
+            another address. A value that is no ID, such as an empty one, is a
+            400, and so is the ID of zeros only.
+          schema:
+            type: string
+            format: uuid
+        - name: list_id
+          in: query
+          description: |
+            The records that have this list, also when the consent for it
+            ended. A value that is no ID is a 400, as for `contact_id`.
+          schema:
+            type: string
+            format: uuid
+        - name: form_id
+          in: query
+          description: |
+            The records of one form. A value that is no ID is a 400, as for
+            `contact_id`.
+          schema:
+            type: string
+            format: uuid
+        - name: from_time
+          in: query
+          description: |
+            The earliest time of the sign-up (`created_at`), included, in
+            RFC3339. A confirmation does not change that time, and a person can
+            confirm for 21 days. So a client that reads only what is new goes
+            back 21 days before its last read.
+          schema:
+            type: string
+            format: date-time
+        - name: to_time
+          in: query
+          description: The latest time of the sign-up (`created_at`), included, in RFC3339
+          schema:
+            type: string
+            format: date-time
         - name: limit
           in: query
           description: Maximum number of records to return
@@ -21071,7 +21592,7 @@ paths:
               schema:
                 $ref: '#/components/schemas/PaginatedConsentRecordsResponse'
         '400':
-          description: An invalid limit, cursor or `email`, or both cursors
+          description: An invalid limit, cursor, `email`, ID or time, or both cursors
           content:
             application/json:
               schema:
@@ -21407,10 +21928,13 @@ paths:
       description: |
         Creates a sign-up form from `name`, `list_ids` and `from`, and the other
         fields that the request names; the fields that it leaves out come from the
-        account's Branding and the first texts of the form's language. The form is
-        `off` and not published: publish it to put it online. With `opt_in`
-        `single` on a paid plan, the API key turns single opt-in on. An account
-        has at most 100 forms.
+        account's default unsubscribe page and from our texts in the form's
+        language. Without `language`, the form is in the default language that
+        the default unsubscribe page has online, or in English. `translations`
+        adds other languages, with our texts in place of those that it leaves
+        out. The form is `off` and not published: publish it to put it online.
+        With `opt_in` `single` on a paid plan, the API key turns single opt-in
+        on. An account has at most 100 forms.
 
         With an `Idempotency-Key`, a 2xx answer is stored for 24 hours and an
         identical request replays the same status and semantically equivalent
@@ -21517,11 +22041,13 @@ paths:
 
               listID := uuid.MustParse("11111111-1111-4111-8111-111111111111")
 
-              // Fields you leave nil come from your Branding and the first texts of the
-              // form's language. The new form is off until you publish it.
+              // The form is in English and German. Fields you leave nil come from your
+              // default unsubscribe page and from AhaSend's texts in each language. The
+              // new form is off until you publish it.
               response, _, err := client.FormsAPI.CreateForm(ctx, accountID, requests.CreateFormRequest{
-                Name:    "Newsletter sign-up",
-                ListIDs: []uuid.UUID{listID},
+                Name:     "Newsletter sign-up",
+                Language: ahasend.String("en"),
+                ListIDs:  []uuid.UUID{listID},
                 From: requests.FormSenderInput{
                   Email: ahasend.String("news@example.com"),
                   Name:  ahasend.String("Example News"),
@@ -21529,6 +22055,11 @@ paths:
                 Content: &requests.FormContentInput{
                   Heading:    ahasend.String("Get our monthly news"),
                   PrivacyURL: ahasend.String("https://example.com/privacy"),
+                },
+                Translations: map[string]requests.FormTranslationInput{
+                  "de": {Content: &requests.FormTranslationContentInput{
+                    Heading: ahasend.String("Unsere News, jeden Monat"),
+                  }},
                 },
               })
               if err != nil {
@@ -21690,9 +22221,15 @@ paths:
       description: |
         Changes the fields of the draft that the request names. Each field of an
         object changes on its own and an array is replaced as a whole; `null`
-        empties a text, a number, an array or a picture. A new `language` first
-        changes the texts that are still the first texts of the old language into
-        those of the new one. Visitors see the change after the next publish.
+        empties a text, a number, an array or a picture, and takes a text of
+        `unsubscribe_page` back to the text of the default unsubscribe page. A
+        new `language` first makes a language of the form its default, which
+        the form gets with our texts in that language when it lacks it; the
+        texts of the old default language move to `translations`.
+        `translations` changes the other languages, adds a language that the
+        form lacks with our texts in place of those that it leaves out, and
+        removes a language that is `null`. Visitors see the change after the
+        next publish.
         With `opt_in` `single` on a paid plan, the API key turns single opt-in on;
         a form that has single opt-in keeps who turned it on.
 
@@ -22406,6 +22943,185 @@ paths:
             // The form's page and embed then say that sign-ups are closed.
             const form = await client.forms.turnOff(formId);
             console.log("Form turned off.", { id: form.id, state: form.state });
+
+  /v2/accounts/{account_id}/forms/{form_id}/signups:
+    get:
+      summary: List Form Sign-ups
+      description: |
+        Returns the sign-ups of a form, newest first: those that wait for a
+        confirmation, and those that joined, also after their consent ended,
+        for as long as their consent record is kept (see Consent records). The
+        filters go together: a sign-up has all that they name. `after` and
+        `before` are mutually exclusive.
+
+        The sign-ups hold people's addresses, so the request needs
+        `contacts:read` in addition to `forms:read`.
+      operationId: getFormSignups
+      tags:
+        - Forms
+      parameters:
+        - name: account_id
+          in: path
+          required: true
+          description: Account ID
+          schema:
+            type: string
+            format: uuid
+        - name: form_id
+          in: path
+          required: true
+          description: Form ID
+          schema:
+            type: string
+            format: uuid
+        - name: email
+          in: query
+          description: |
+            Exact email filter. The value is trimmed and lowercased before it
+            is compared, and one that is empty filters nothing. A value that is
+            not UTF-8 or that holds a NUL character is a 400.
+          schema:
+            type: string
+        - name: status
+          in: query
+          description: The sign-ups with this `status`
+          schema:
+            type: string
+            enum: [waiting, joined, ended]
+        - name: from_time
+          in: query
+          description: |
+            The earliest time of the sign-up (`signed_up_at`), included, in
+            RFC3339. A confirmation does not change that time, and a person can
+            confirm for 21 days. So a client that reads only what is new goes
+            back 21 days before its last read.
+          schema:
+            type: string
+            format: date-time
+        - name: to_time
+          in: query
+          description: The latest time of the sign-up (`signed_up_at`), included, in RFC3339
+          schema:
+            type: string
+            format: date-time
+        - name: limit
+          in: query
+          description: Maximum number of sign-ups to return
+          schema:
+            type: integer
+            minimum: 1
+            maximum: 100
+            default: 100
+        - name: after
+          in: query
+          description: Cursor for the next page; cannot be combined with `before`
+          schema:
+            type: string
+        - name: before
+          in: query
+          description: Cursor for the previous page; cannot be combined with `after`
+          schema:
+            type: string
+      security:
+        - BearerAuth: ["forms:read", "contacts:read"]
+      responses:
+        '200':
+          description: A page of sign-ups
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/PaginatedFormSignupsResponse'
+        '400':
+          description: |
+            Invalid form ID, limit, cursor, `email`, `status` or time, or both cursors
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/ErrorResponse'
+        '401':
+          description: |
+            Unauthorized
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/ErrorResponse'
+        '403':
+          description: |
+            Missing `forms:read` or `contacts:read` scope
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/ErrorResponse'
+        '404':
+          description: |
+            Form not found
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/ErrorResponse'
+              example:
+                message: 'form not found'
+        '429':
+          description: |
+            Too many requests
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/ErrorResponse'
+        '500':
+          description: |
+            Internal server error
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/ErrorResponse'
+
+      x-code-samples:
+        - lang: go
+          label: AhaSend Go SDK
+          source: |
+            package main
+
+            import (
+              "context"
+              "fmt"
+              "log"
+              "os"
+
+              "github.com/AhaSend/ahasend-go"
+              "github.com/AhaSend/ahasend-go/api"
+              "github.com/AhaSend/ahasend-go/models/common"
+              "github.com/AhaSend/ahasend-go/models/requests"
+              "github.com/google/uuid"
+            )
+
+            func main() {
+              client := api.NewAPIClient(api.WithAPIKey(os.Getenv("AHASEND_API_KEY")))
+              accountID := uuid.MustParse(os.Getenv("AHASEND_ACCOUNT_ID"))
+              ctx := context.Background()
+
+              formID := uuid.MustParse("11111111-1111-4111-8111-111111111111")
+
+              // The people who signed up and have not confirmed. Leave Status nil for
+              // all sign-ups.
+              params := requests.GetFormSignupsParams{Status: ahasend.String(common.FormSignupStatusWaiting)}
+              for {
+                response, _, err := client.FormsAPI.GetFormSignups(ctx, accountID, formID, params)
+                if err != nil {
+                  log.Fatalf("Error listing form sign-ups: %v", err)
+                }
+                for _, signup := range response.Data {
+                  fmt.Printf("%s signed up on %s\n", signup.Email, signup.SignedUpAt.Format("2006-01-02"))
+                  if email := signup.LastConfirmationEmail; email != nil && email.Reason != nil {
+                    fmt.Printf("  confirmation email %s: %s\n", email.Status, *email.Reason)
+                  }
+                }
+                if !response.Pagination.HasMore || response.Pagination.NextCursor == nil {
+                  break
+                }
+                params.After = response.Pagination.NextCursor
+              }
+            }
 
   # Segments endpoints
   /v2/accounts/{account_id}/segments:
@@ -30796,7 +31512,7 @@ tags:
   - name: Segments
     description: Manage segments, the saved rules that keep a set of contacts up to date, and read their members
   - name: Forms
-    description: Create, change, publish, turn on and off, and delete sign-up forms, and read their links, codes and numbers
+    description: Create, change, publish, turn on and off, and delete sign-up forms, and read their links, codes, numbers and sign-ups
   - name: Events
     description: Send the custom events of contacts, read the stored events, and read, save and delete the account's event names with the types of their fields
   - name: Automations

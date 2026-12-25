@@ -45,6 +45,7 @@ func TestOpenAPIFormOperationsAndResponses(t *testing.T) {
 		{path: formSpecPath + "/publish", method: "post", operationID: "publishForm", scopes: write, idempotent: true, conflict: formWriteConflictRef, statuses: keyed},
 		{path: formSpecPath + "/turn-on", method: "post", operationID: "turnOnForm", scopes: write, idempotent: true, conflict: formWriteConflictRef, statuses: keyed},
 		{path: formSpecPath + "/turn-off", method: "post", operationID: "turnOffForm", scopes: write, idempotent: true, conflict: formWriteConflictRef, statuses: keyed},
+		{path: formSpecPath + "/signups", method: "get", operationID: "getFormSignups", scopes: []string{"forms:read", "contacts:read"}, statuses: lookup},
 	})
 }
 
@@ -65,9 +66,17 @@ func TestOpenAPIFormSchemasMatchModels(t *testing.T) {
 		{schemas: []string{"FormFooterLink"}, model: responses.FormFooterLink{}},
 		{schemas: []string{"FormDesign"}, model: responses.FormDesign{}},
 		{schemas: []string{"FormTexts"}, model: responses.FormTexts{}},
+		{schemas: []string{"FormTranslation"}, model: responses.FormTranslation{}},
+		{schemas: []string{"FormTranslationContent"}, model: responses.FormTranslationContent{}},
+		{schemas: []string{"FormFieldTexts"}, model: responses.FormFieldTexts{}},
+		{schemas: []string{"FormUnsubscribePage"}, model: responses.FormUnsubscribePage{}},
+		{schemas: []string{"FormTranslationUnsubscribePage"}, model: responses.FormTranslationUnsubscribePage{}},
 		{schemas: []string{"FormURLs"}, model: responses.FormURLs{}},
 		{schemas: []string{"FormPublish"}, model: responses.FormPublish{}},
 		{schemas: []string{"PaginatedFormsResponse"}, model: responses.PaginatedFormsResponse{}},
+		{schemas: []string{"FormSignup"}, model: responses.FormSignup{}},
+		{schemas: []string{"FormSignupEmail"}, model: responses.FormSignupEmail{}},
+		{schemas: []string{"PaginatedFormSignupsResponse"}, model: responses.PaginatedFormSignupsResponse{}},
 		{schemas: []string{"CreateFormRequest"}, model: requests.CreateFormRequest{}},
 		{schemas: []string{"UpdateFormRequest"}, model: requests.UpdateFormRequest{}},
 		{schemas: []string{"FormSenderInput"}, model: requests.FormSenderInput{}},
@@ -76,7 +85,32 @@ func TestOpenAPIFormSchemasMatchModels(t *testing.T) {
 		{schemas: []string{"FormFooterLinkInput"}, model: requests.FormFooterLinkInput{}},
 		{schemas: []string{"FormDesignInput"}, model: requests.FormDesignInput{}},
 		{schemas: []string{"FormTextsInput"}, model: requests.FormTextsInput{}},
+		{schemas: []string{"FormTranslationInput"}, model: requests.FormTranslationInput{}},
+		{schemas: []string{"FormTranslationContentInput"}, model: requests.FormTranslationContentInput{}},
+		{schemas: []string{"FormFieldTextsInput"}, model: requests.FormFieldTextsInput{}},
+		{schemas: []string{"FormUnsubscribePageInput"}, model: requests.FormUnsubscribePageInput{}},
+		{schemas: []string{"FormTranslationUnsubscribePageInput"}, model: requests.FormTranslationUnsubscribePageInput{}},
 	})
+}
+
+// The texts of an unsubscribe page are maps in the models, so the constants
+// of their keys stand for the properties of the schemas.
+func TestOpenAPIFormUnsubscribeTextsMatchConstants(t *testing.T) {
+	keys := []string{
+		common.FormUnsubscribeTextOverline,
+		common.FormUnsubscribeTextHeading,
+		common.FormUnsubscribeTextButton,
+		common.FormUnsubscribeTextNote,
+		common.FormUnsubscribeTextEverything,
+		common.FormUnsubscribeTextChoicesLine,
+		common.FormUnsubscribeTextSave,
+		common.FormUnsubscribeTextDone,
+	}
+	for _, schema := range []string{"FormUnsubscribeTexts", "FormUnsubscribeTextsInput"} {
+		t.Run(schema, func(t *testing.T) {
+			assert.ElementsMatch(t, openAPISchemaProperties(t, schema), keys)
+		})
+	}
 }
 
 func TestOpenAPIConsentRecordSchemasMatchModels(t *testing.T) {
@@ -177,6 +211,17 @@ func TestOpenAPIFormAndConsentEnumsMatchConstants(t *testing.T) {
 		{name: "FormDesignInput.button_place", spec: enum("FormDesignInput", "button_place"), constants: buttonPlaces},
 		{name: "FormDesign.embed_layout", spec: enum("FormDesign", "embed_layout"), constants: embedLayouts},
 		{name: "FormDesignInput.embed_layout", spec: enum("FormDesignInput", "embed_layout"), constants: embedLayouts},
+		{name: "FormSignup.source", spec: enum("FormSignup", "source"), constants: []string{common.FormSignupSourceForm, common.FormSignupSourceAPI}},
+		{name: "FormSignup.status", spec: enum("FormSignup", "status"), constants: []string{
+			common.FormSignupStatusWaiting,
+			common.FormSignupStatusJoined,
+			common.FormSignupStatusEnded,
+		}},
+		{name: "FormSignupEmail.status", spec: enum("FormSignupEmail", "status"), constants: []string{
+			common.FormSignupEmailStatusQueued,
+			common.FormSignupEmailStatusSent,
+			common.FormSignupEmailStatusFailed,
+		}},
 		{name: "ConsentRecord.source", spec: enum("ConsentRecord", "source"), constants: []string{
 			common.ConsentRecordSourceForm,
 			common.ConsentRecordSourceAPI,
@@ -256,6 +301,22 @@ const formResponseFixture = `{
 		"email_subject":"Confirm your sign-up","email_text":"Please confirm.","email_button":"Confirm",
 		"thanks_heading":"Thank you","thanks_text":"You are signed up."
 	},
+	"translations":{
+		"de":{
+			"content":{
+				"overline":"","heading":"Unsere News, jeden Monat","text":"","button":"Anmelden",
+				"consent":"Ich möchte die monatlichen News erhalten.","notes":"",
+				"fields":{"email":{"label":"E-Mail","placeholder":"du@example.com"},"field_plan_tier":{"label":"Tarif","placeholder":""}}
+			},
+			"texts":{
+				"inbox_heading":"Sieh in dein Postfach","inbox_text":"Wir haben dir einen Link geschickt.",
+				"email_subject":"Bestätige deine Anmeldung","email_text":"Bitte bestätige.","email_button":"Bestätigen",
+				"thanks_heading":"Danke","thanks_text":"Du bist angemeldet."
+			},
+			"unsubscribe_page":{"texts":{"heading":"Schon weg?"}}
+		}
+	},
+	"unsubscribe_page":{"enabled":true,"texts":{"heading":"Leaving so soon?","note":""}},
 	"after":"message",
 	"redirect_url":"",
 	"urls":{"page":"https://subscribe.example.com/f/newsletter","embed_script":"https://subscribe.example.com/f/AbC123xyz789/embed.js"},
@@ -269,6 +330,15 @@ const formResponseFixture = `{
 	"created_at":"2026-12-10T10:00:00Z",
 	"updated_at":"2026-12-11T10:00:00Z"
 }`
+
+// formSignupFixture is a sign-up of the form in one state, with the values
+// that the state gives it.
+func formSignupFixture(source, status, contactID, pageURL, confirmedAt, expiresAt, email string) string {
+	return `{"object":"form_signup","id":"55555555-5555-4555-8555-555555555555","form_id":"44444444-4444-4444-8444-444444444444",` +
+		`"source":"` + source + `","status":"` + status + `","email":"ada@example.com","contact_id":` + contactID + `,"page_url":` + pageURL + `,` +
+		`"signed_up_at":"2026-12-10T10:00:00Z","confirmed_at":` + confirmedAt + `,"expires_at":` + expiresAt + `,` +
+		`"sandbox":false,"last_confirmation_email":` + email + `}`
+}
 
 const consentRecordResponseFixture = `{
 	"object":"consent_record",
@@ -323,6 +393,19 @@ func TestFormsAPIEmitsDeclaredTransport(t *testing.T) {
 		assert.Equal(t, common.OptInDouble, form.OptIn)
 		assert.Nil(t, form.SingleAcceptedAt)
 		assert.Equal(t, "Confirm your sign-up", form.Texts.EmailSubject)
+		require.Contains(t, form.Translations, "de")
+		german := form.Translations["de"]
+		assert.Equal(t, "Unsere News, jeden Monat", german.Content.Heading)
+		assert.Equal(t, map[string]responses.FormFieldTexts{
+			"email":           {Label: "E-Mail", Placeholder: "du@example.com"},
+			"field_plan_tier": {Label: "Tarif"},
+		}, german.Content.Fields)
+		assert.Equal(t, "Bestätige deine Anmeldung", german.Texts.EmailSubject)
+		assert.Equal(t, map[string]string{common.FormUnsubscribeTextHeading: "Schon weg?"}, german.UnsubscribePage.Texts)
+		assert.Equal(t, responses.FormUnsubscribePage{Enabled: true, Texts: map[string]string{
+			common.FormUnsubscribeTextHeading: "Leaving so soon?",
+			common.FormUnsubscribeTextNote:    "",
+		}}, form.UnsubscribePage)
 		assert.Equal(t, common.FormAfterMessage, form.After)
 		assert.Equal(t, "https://subscribe.example.com/f/newsletter", form.URLs.Page)
 		assert.True(t, form.UnpublishedChanges)
@@ -446,6 +529,44 @@ func TestFormsAPIEmitsDeclaredTransport(t *testing.T) {
 			},
 		},
 		{
+			name:           "create form in two languages with its unsubscribe page",
+			method:         http.MethodPost,
+			path:           formsPath,
+			status:         http.StatusCreated,
+			response:       formResponseFixture,
+			idempotencyKey: "create-form",
+			wantBody: `{"name":"Newsletter sign-up","language":"en","list_ids":["22222222-2222-4222-8222-222222222222"],"from":{"email":"news@example.com"},` +
+				`"translations":{"de":{"content":{"heading":"Unsere News, jeden Monat","fields":{"email":{"label":"E-Mail"}}},` +
+				`"texts":{"email_subject":"Bestätige deine Anmeldung"},"unsubscribe_page":{"texts":{"heading":"Schon weg?"}}}},` +
+				`"unsubscribe_page":{"enabled":true,"texts":{"heading":"Leaving so soon?","note":""}}}`,
+			call: func(client *APIClient) (any, *http.Response, error) {
+				return client.FormsAPI.CreateForm(context.Background(), contractAccountID, requests.CreateFormRequest{
+					Name:     "Newsletter sign-up",
+					Language: ahasend.String("en"),
+					ListIDs:  []uuid.UUID{contractListID},
+					From:     requests.FormSenderInput{Email: ahasend.String("news@example.com")},
+					Translations: map[string]requests.FormTranslationInput{"de": {
+						Content: &requests.FormTranslationContentInput{
+							Heading: ahasend.String("Unsere News, jeden Monat"),
+							Fields:  map[string]requests.FormFieldTextsInput{common.FormFieldSourceEmail: {Label: ahasend.String("E-Mail")}},
+						},
+						Texts: &requests.FormTextsInput{EmailSubject: ahasend.String("Bestätige deine Anmeldung")},
+						UnsubscribePage: &requests.FormTranslationUnsubscribePageInput{Texts: map[string]*string{
+							common.FormUnsubscribeTextHeading: ahasend.String("Schon weg?"),
+						}},
+					}},
+					UnsubscribePage: &requests.FormUnsubscribePageInput{
+						Enabled: ahasend.Bool(true),
+						Texts: map[string]*string{
+							common.FormUnsubscribeTextHeading: ahasend.String("Leaving so soon?"),
+							common.FormUnsubscribeTextNote:    ahasend.String(""),
+						},
+					},
+				}, WithIdempotencyKey("create-form"))
+			},
+			assertResult: assertForm,
+		},
+		{
 			name:     "get form",
 			method:   http.MethodGet,
 			path:     formPath,
@@ -526,6 +647,47 @@ func TestFormsAPIEmitsDeclaredTransport(t *testing.T) {
 				return client.FormsAPI.UpdateForm(context.Background(), contractAccountID, contractFormID, requests.UpdateFormRequest{
 					ListIDs: []uuid.UUID{contractListID},
 					Content: &requests.FormContentInput{Fields: fields},
+				}, WithIdempotencyKey("update-form"))
+			},
+		},
+		{
+			name:           "update form changing, adding and removing a language",
+			method:         http.MethodPut,
+			path:           formPath,
+			status:         http.StatusOK,
+			response:       formResponseFixture,
+			idempotencyKey: "update-form",
+			wantBody:       `{"translations":{"de":{"content":{"heading":"Unsere News, jeden Monat"}},"es":{},"fr":null}}`,
+			call: func(client *APIClient) (any, *http.Response, error) {
+				return client.FormsAPI.UpdateForm(context.Background(), contractAccountID, contractFormID, requests.UpdateFormRequest{
+					Translations: map[string]*requests.FormTranslationInput{
+						"de": {Content: &requests.FormTranslationContentInput{Heading: ahasend.String("Unsere News, jeden Monat")}},
+						"es": {},
+						"fr": nil,
+					},
+				}, WithIdempotencyKey("update-form"))
+			},
+			assertResult: assertForm,
+		},
+		{
+			name:           "update form with texts of the unsubscribe page taken back and emptied",
+			method:         http.MethodPut,
+			path:           formPath,
+			status:         http.StatusOK,
+			response:       formResponseFixture,
+			idempotencyKey: "update-form",
+			wantBody: `{"translations":{"de":{"unsubscribe_page":{"texts":{"heading":null,"note":""}}}},` +
+				`"unsubscribe_page":{"enabled":false,"texts":{"heading":null,"note":""}}}`,
+			call: func(client *APIClient) (any, *http.Response, error) {
+				texts := map[string]*string{
+					common.FormUnsubscribeTextHeading: nil,
+					common.FormUnsubscribeTextNote:    ahasend.String(""),
+				}
+				return client.FormsAPI.UpdateForm(context.Background(), contractAccountID, contractFormID, requests.UpdateFormRequest{
+					Translations: map[string]*requests.FormTranslationInput{
+						"de": {UnsubscribePage: &requests.FormTranslationUnsubscribePageInput{Texts: texts}},
+					},
+					UnsubscribePage: &requests.FormUnsubscribePageInput{Enabled: ahasend.Bool(false), Texts: texts},
 				}, WithIdempotencyKey("update-form"))
 			},
 		},
@@ -634,6 +796,174 @@ func TestFormsAPIEmitsDeclaredTransport(t *testing.T) {
 			assert.NotEmpty(t, sentIdempotencyKey(t, http.StatusOK, formResponseFixture, call))
 		})
 	}
+}
+
+func TestFormSignupsEmitDeclaredTransport(t *testing.T) {
+	signupsPath := "/v2/accounts/" + contractAccountID.String() + "/forms/" + contractFormID.String() + "/signups"
+	const (
+		contact   = `"11111111-1111-4111-8111-111111111111"`
+		page      = `"https://example.com/news"`
+		confirmed = `"2026-12-10T10:07:00Z"`
+		sentEmail = `{"status":"sent","reason":null,"message_id":"cdcdcdcd-cdcd-4dcd-8dcd-cdcdcdcdcdcd","sent_at":"2026-12-10T10:00:02Z"}`
+	)
+	signupsPage := func(signup string) string {
+		return `{"object":"list","data":[` + signup + `],"pagination":{"has_more":true,"next_cursor":"next","previous_cursor":null}}`
+	}
+	joined := signupsPage(formSignupFixture("form", "joined", contact, page, confirmed, "null", sentEmail))
+	signedUpAt := time.Date(2026, 12, 10, 10, 0, 0, 0, time.UTC)
+	fromTime := time.Date(2026, 12, 1, 0, 0, 0, 0, time.UTC)
+	toTime := time.Date(2026, 12, 10, 10, 0, 0, 123456000, time.UTC)
+
+	read := func(params requests.GetFormSignupsParams) func(*APIClient) (any, *http.Response, error) {
+		return func(client *APIClient) (any, *http.Response, error) {
+			return client.FormsAPI.GetFormSignups(context.Background(), contractAccountID, contractFormID, params)
+		}
+	}
+	// only returns the one sign-up of a page.
+	only := func(t *testing.T, result any) responses.FormSignup {
+		page := result.(*responses.PaginatedFormSignupsResponse)
+		require.Len(t, page.Data, 1)
+		signup := page.Data[0]
+		assert.Equal(t, "form_signup", signup.Object)
+		assert.Equal(t, contractRecordID, signup.ID)
+		assert.Equal(t, contractFormID, signup.FormID)
+		assert.Equal(t, "ada@example.com", signup.Email)
+		assert.Equal(t, signedUpAt, signup.SignedUpAt.UTC())
+		return signup
+	}
+
+	runDeclaredTransportRows(t, []declaredTransportRow{
+		{
+			name:      "a joined sign-up without a filter",
+			method:    http.MethodGet,
+			path:      signupsPath,
+			status:    http.StatusOK,
+			response:  joined,
+			wantQuery: url.Values{"limit": {"100"}},
+			call:      read(requests.GetFormSignupsParams{}),
+			assertResult: func(t *testing.T, result any) {
+				signup := only(t, result)
+				assert.Equal(t, common.FormSignupSourceForm, signup.Source)
+				assert.Equal(t, common.FormSignupStatusJoined, signup.Status)
+				require.NotNil(t, signup.ContactID)
+				assert.Equal(t, contractContactID, *signup.ContactID)
+				require.NotNil(t, signup.PageURL)
+				assert.Equal(t, "https://example.com/news", *signup.PageURL)
+				require.NotNil(t, signup.ConfirmedAt)
+				assert.Equal(t, signedUpAt.Add(7*time.Minute), signup.ConfirmedAt.UTC())
+				assert.Nil(t, signup.ExpiresAt)
+				assert.False(t, signup.Sandbox)
+				email := signup.LastConfirmationEmail
+				require.NotNil(t, email)
+				assert.Equal(t, common.FormSignupEmailStatusSent, email.Status)
+				assert.Nil(t, email.Reason)
+				require.NotNil(t, email.MessageID)
+				assert.Equal(t, contractEventID, *email.MessageID)
+				require.NotNil(t, email.SentAt)
+				assert.Equal(t, signedUpAt.Add(2*time.Second), email.SentAt.UTC())
+				pagination := result.(*responses.PaginatedFormSignupsResponse).Pagination
+				assert.True(t, pagination.HasMore)
+				require.NotNil(t, pagination.NextCursor)
+				assert.Equal(t, "next", *pagination.NextCursor)
+			},
+		},
+		{
+			name:   "waiting sign-ups",
+			method: http.MethodGet,
+			path:   signupsPath,
+			status: http.StatusOK,
+			response: signupsPage(formSignupFixture("form", "waiting", "null", page, "null", `"2026-12-31T10:00:00Z"`,
+				`{"status":"queued","reason":"The mail server did not answer.","message_id":null,"sent_at":null}`)),
+			wantQuery: url.Values{"limit": {"100"}, "status": {"waiting"}},
+			call:      read(requests.GetFormSignupsParams{Status: ahasend.String(common.FormSignupStatusWaiting)}),
+			assertResult: func(t *testing.T, result any) {
+				signup := only(t, result)
+				assert.Equal(t, common.FormSignupStatusWaiting, signup.Status)
+				assert.Nil(t, signup.ContactID)
+				assert.Nil(t, signup.ConfirmedAt)
+				require.NotNil(t, signup.ExpiresAt)
+				assert.Equal(t, signedUpAt.AddDate(0, 0, 21), signup.ExpiresAt.UTC())
+				email := signup.LastConfirmationEmail
+				require.NotNil(t, email)
+				assert.Equal(t, common.FormSignupEmailStatusQueued, email.Status)
+				require.NotNil(t, email.Reason)
+				assert.Equal(t, "The mail server did not answer.", *email.Reason)
+				assert.Nil(t, email.MessageID)
+				assert.Nil(t, email.SentAt)
+			},
+		},
+		{
+			name:      "ended sign-ups",
+			method:    http.MethodGet,
+			path:      signupsPath,
+			status:    http.StatusOK,
+			response:  signupsPage(formSignupFixture("api", "ended", contact, "null", "null", "null", "null")),
+			wantQuery: url.Values{"limit": {"100"}, "status": {"ended"}},
+			call:      read(requests.GetFormSignupsParams{Status: ahasend.String(common.FormSignupStatusEnded)}),
+			assertResult: func(t *testing.T, result any) {
+				signup := only(t, result)
+				assert.Equal(t, common.FormSignupSourceAPI, signup.Source)
+				assert.Equal(t, common.FormSignupStatusEnded, signup.Status)
+				assert.Nil(t, signup.PageURL)
+				assert.Nil(t, signup.LastConfirmationEmail)
+			},
+		},
+		{
+			name:      "sign-ups of one address",
+			method:    http.MethodGet,
+			path:      signupsPath,
+			status:    http.StatusOK,
+			response:  joined,
+			wantQuery: url.Values{"limit": {"100"}, "email": {"Ada+News@Example.com"}},
+			call:      read(requests.GetFormSignupsParams{Email: ahasend.String("Ada+News@Example.com")}),
+		},
+		{
+			name:      "sign-ups from a time",
+			method:    http.MethodGet,
+			path:      signupsPath,
+			status:    http.StatusOK,
+			response:  joined,
+			wantQuery: url.Values{"limit": {"100"}, "from_time": {"2026-12-01T00:00:00Z"}},
+			call:      read(requests.GetFormSignupsParams{FromTime: &fromTime}),
+		},
+		{
+			name:      "sign-ups to a time with a fraction of a second",
+			method:    http.MethodGet,
+			path:      signupsPath,
+			status:    http.StatusOK,
+			response:  joined,
+			wantQuery: url.Values{"limit": {"100"}, "to_time": {"2026-12-10T10:00:00.123456Z"}},
+			call:      read(requests.GetFormSignupsParams{ToTime: &toTime}),
+		},
+		{
+			name:     "the next page with every filter",
+			method:   http.MethodGet,
+			path:     signupsPath,
+			status:   http.StatusOK,
+			response: joined,
+			wantQuery: url.Values{
+				"limit": {"10"}, "after": {"after-cursor"}, "email": {"ada@example.com"}, "status": {"joined"},
+				"from_time": {"2026-12-01T00:00:00Z"}, "to_time": {"2026-12-10T10:00:00.123456Z"},
+			},
+			call: read(requests.GetFormSignupsParams{
+				Limit:    ahasend.Int32(10),
+				After:    ahasend.String("after-cursor"),
+				Email:    ahasend.String("ada@example.com"),
+				Status:   ahasend.String(common.FormSignupStatusJoined),
+				FromTime: &fromTime,
+				ToTime:   &toTime,
+			}),
+		},
+		{
+			name:      "the previous page",
+			method:    http.MethodGet,
+			path:      signupsPath,
+			status:    http.StatusOK,
+			response:  joined,
+			wantQuery: url.Values{"limit": {"100"}, "before": {"before-cursor"}},
+			call:      read(requests.GetFormSignupsParams{Before: ahasend.String("before-cursor")}),
+		},
+	})
 }
 
 func TestFormWritesRetryWithTheirIdempotencyKey(t *testing.T) {
@@ -757,7 +1087,7 @@ func TestFormsAPIClassifiesRefusals(t *testing.T) {
 		{
 			name:    "publish a blocked form",
 			status:  http.StatusConflict,
-			message: "This form did not pass an automated content check. You can change it, or contact support if you believe this is an error.",
+			message: "We turned off this form because it breaks our Terms of Use. Contact support if you believe this is an error.",
 			call: func(client *APIClient) error {
 				_, _, err := client.FormsAPI.PublishForm(context.Background(), contractAccountID, contractFormID)
 				return err
@@ -825,7 +1155,59 @@ func TestConsentRecordsAPIEmitsDeclaredTransport(t *testing.T) {
 		assert.Equal(t, "2029-12-31", *record.KeptUntil)
 	}
 
+	fromTime := time.Date(2026, 12, 1, 0, 0, 0, 0, time.UTC)
+	toTime := time.Date(2026, 12, 10, 10, 0, 0, 123456000, time.UTC)
+	var neverSet uuid.UUID
+	// filtered is a read with one filter, or with several.
+	filtered := func(name string, params requests.GetConsentRecordsParams, wantFilters url.Values) declaredTransportRow {
+		wantQuery := url.Values{"limit": {"100"}}
+		for filter, value := range wantFilters {
+			wantQuery[filter] = value
+		}
+		return declaredTransportRow{
+			name:      name,
+			method:    http.MethodGet,
+			path:      recordsPath,
+			status:    http.StatusOK,
+			response:  recordsPage,
+			wantQuery: wantQuery,
+			call: func(client *APIClient) (any, *http.Response, error) {
+				return client.ConsentRecordsAPI.GetConsentRecords(context.Background(), contractAccountID, params)
+			},
+		}
+	}
+
 	runDeclaredTransportRows(t, []declaredTransportRow{
+		filtered("get consent records of a contact", requests.GetConsentRecordsParams{ContactID: &contractContactID},
+			url.Values{"contact_id": {contractContactID.String()}}),
+		filtered("get consent records of a list", requests.GetConsentRecordsParams{ListID: &contractListID},
+			url.Values{"list_id": {contractListID.String()}}),
+		filtered("get consent records of a form", requests.GetConsentRecordsParams{FormID: &contractFormID},
+			url.Values{"form_id": {contractFormID.String()}}),
+		filtered("get consent records from a time", requests.GetConsentRecordsParams{FromTime: &fromTime},
+			url.Values{"from_time": {"2026-12-01T00:00:00Z"}}),
+		filtered("get consent records to a time with a fraction of a second", requests.GetConsentRecordsParams{ToTime: &toTime},
+			url.Values{"to_time": {"2026-12-10T10:00:00.123456Z"}}),
+		filtered("get consent records with every filter", requests.GetConsentRecordsParams{
+			Email:     ahasend.String("ada@example.com"),
+			ContactID: &contractContactID,
+			ListID:    &contractListID,
+			FormID:    &contractFormID,
+			FromTime:  &fromTime,
+			ToTime:    &toTime,
+		}, url.Values{
+			"email": {"ada@example.com"}, "contact_id": {contractContactID.String()}, "list_id": {contractListID.String()},
+			"form_id": {contractFormID.String()}, "from_time": {"2026-12-01T00:00:00Z"}, "to_time": {"2026-12-10T10:00:00.123456Z"},
+		}),
+		// The API refuses an ID of zeros only. Left out, it would read the
+		// records of the whole account.
+		filtered("get consent records with IDs that were never set", requests.GetConsentRecordsParams{
+			ContactID: &neverSet, ListID: &neverSet, FormID: &neverSet,
+		}, url.Values{
+			"contact_id": {"00000000-0000-0000-0000-000000000000"},
+			"list_id":    {"00000000-0000-0000-0000-000000000000"},
+			"form_id":    {"00000000-0000-0000-0000-000000000000"},
+		}),
 		{
 			name:      "get consent records",
 			method:    http.MethodGet,

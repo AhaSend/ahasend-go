@@ -9,11 +9,11 @@ import (
 // Form represents a sign-up form: its draft, the link and the codes of the
 // version that a website shows, and the status of its last publish. The
 // fields that a create or an update writes (PageName, Name, Language,
-// ListIDs, LetChoose, From, Content, Design, OptIn, Texts, After and
-// RedirectURL) are those of the draft, which visitors see after the next
-// publish. URLs, EmbedCode and HTMLCode are those of the published version,
-// and of the draft before the first publish. AhaSend sets the other fields.
-// A field documented as nil is sent as null.
+// ListIDs, LetChoose, From, Content, Design, OptIn, Texts, Translations,
+// UnsubscribePage, After and RedirectURL) are those of the draft, which
+// visitors see after the next publish. URLs, EmbedCode and HTMLCode are those
+// of the published version, and of the draft before the first publish.
+// AhaSend sets the other fields. A field documented as nil is sent as null.
 type Form struct {
 	Object string    `json:"object"`
 	ID     uuid.UUID `json:"id"`
@@ -22,8 +22,9 @@ type Form struct {
 	PageName string `json:"page_name"`
 	// Name is the name of the form, which only the account sees.
 	Name string `json:"name"`
-	// Language is the language of the form's own texts and of its pages, a
-	// code such as "en" or "de".
+	// Language is the default language of the form, a code such as "en" or
+	// "de". Content, Texts and UnsubscribePage.Texts are in it, and the texts
+	// of the other languages are in Translations.
 	Language string `json:"language"`
 	// State is common.FormStateLive or common.FormStateOff.
 	State string `json:"state"`
@@ -48,6 +49,11 @@ type Form struct {
 	SingleAcceptedAt *time.Time `json:"single_accepted_at"`
 	// Texts are the texts of the steps after a sign-up.
 	Texts FormTexts `json:"texts"`
+	// Translations are the texts of the form's other languages, by language
+	// code. They are at most nine, as a form has at most 10 languages.
+	Translations map[string]FormTranslation `json:"translations"`
+	// UnsubscribePage is the unsubscribe page of the form's lists.
+	UnsubscribePage FormUnsubscribePage `json:"unsubscribe_page"`
 	// After is what follows a sign-up: common.FormAfterMessage or
 	// common.FormAfterRedirect.
 	After string `json:"after"`
@@ -58,7 +64,8 @@ type Form struct {
 	URLs FormURLs `json:"urls"`
 	// EmbedCode is the script that shows the form on a website.
 	EmbedCode string `json:"embed_code"`
-	// HTMLCode is the HTML of the form, which posts to its page.
+	// HTMLCode is the HTML of the form in its default language, which posts to
+	// its page.
 	HTMLCode string `json:"html_code"`
 	// UnpublishedChanges is whether the draft has changes that are not
 	// published. It is always true before the first publish.
@@ -174,10 +181,11 @@ type FormDesign struct {
 	ButtonText      string `json:"button_text"`
 	FieldBackground string `json:"field_background"`
 	FieldBorder     string `json:"field_border"`
-	// HeadingFont is the key of the font of the heading. The font must have
-	// the letters of the form's language.
+	// HeadingFont is the key of the font of the heading. A page in a language
+	// whose letters the font does not have shows Inter in its place.
 	HeadingFont string `json:"heading_font"`
-	// BodyFont is the key of the font of the other texts.
+	// BodyFont is the key of the font of the other texts, with the same rule
+	// for a language whose letters it does not have.
 	BodyFont string `json:"body_font"`
 	// HeadingSize is one of the common.FormSize constants.
 	HeadingSize string `json:"heading_size"`
@@ -213,6 +221,62 @@ type FormTexts struct {
 	ThanksText    string `json:"thanks_text"`
 }
 
+// FormTranslation are the texts of a form in one of its other languages, as
+// the default language has them in Content, Texts and UnsubscribePage.
+type FormTranslation struct {
+	Content         FormTranslationContent         `json:"content"`
+	Texts           FormTexts                      `json:"texts"`
+	UnsubscribePage FormTranslationUnsubscribePage `json:"unsubscribe_page"`
+}
+
+// FormTranslationContent are the texts of a form itself in one language. The
+// other parts of the content, such as the choices of a field and the links,
+// are the same in every language. Each text is as on FormContent.
+type FormTranslationContent struct {
+	Overline string `json:"overline"`
+	Heading  string `json:"heading"`
+	Text     string `json:"text"`
+	Button   string `json:"button"`
+	Consent  string `json:"consent"`
+	Notes    string `json:"notes"`
+	// Fields are the texts of each field of the form, by field:
+	// common.FormFieldSourceEmail, common.FormFieldSourceFirstName,
+	// common.FormFieldSourceLastName, or "field_" and the key of a contact
+	// field, such as "field_city".
+	Fields map[string]FormFieldTexts `json:"fields"`
+}
+
+// FormFieldTexts are the texts of a form's field in one language.
+type FormFieldTexts struct {
+	Label       string `json:"label"`
+	Placeholder string `json:"placeholder"`
+}
+
+// FormUnsubscribePage is the unsubscribe page of a form's lists: the switch,
+// and the texts of the page that the form changes.
+type FormUnsubscribePage struct {
+	// Enabled is whether the unsubscribe page of the form's lists shows the
+	// form's design, footer links and texts, once a publish puts it online. A
+	// list uses the page of one form: of the forms whose published version has
+	// Enabled on and has the list, the one that put it online first. A new
+	// form has it off.
+	Enabled bool `json:"enabled"`
+	// Texts are the texts that the form changes in its default language, by
+	// the common.FormUnsubscribeText constants. A text that is not in the map
+	// is that of the account's default unsubscribe page. An empty
+	// common.FormUnsubscribeTextOverline or common.FormUnsubscribeTextNote
+	// hides its line.
+	Texts map[string]string `json:"texts"`
+}
+
+// FormTranslationUnsubscribePage are the texts of the unsubscribe page in one
+// of the form's other languages. Enabled of the form's FormUnsubscribePage is
+// for every language.
+type FormTranslationUnsubscribePage struct {
+	// Texts are as on FormUnsubscribePage, in this language.
+	Texts map[string]string `json:"texts"`
+}
+
 // FormURLs are the addresses of a form's page and of its embed script.
 type FormURLs struct {
 	Page        string `json:"page"`
@@ -221,7 +285,7 @@ type FormURLs struct {
 
 // FormPublish is the status of a form's last publish, or
 // common.FormPublishStatusBlocked, with the text that the dashboard's editor
-// shows about it. The text names no reason of a check.
+// shows about it. The text never says what a check found.
 type FormPublish struct {
 	// Status is one of the common.FormPublishStatus constants.
 	Status  string `json:"status"`
@@ -232,5 +296,68 @@ type FormPublish struct {
 type PaginatedFormsResponse struct {
 	Object     string            `json:"object"`
 	Data       []Form            `json:"data"`
+	Pagination ContactPagination `json:"pagination"`
+}
+
+// FormSignup represents a sign-up of a form: a person who sent the form, or a
+// contact that the API added to a list with double opt-in, whose confirmation
+// email the form gives.
+type FormSignup struct {
+	Object string `json:"object"`
+	// ID is also the ID of the sign-up's consent record, which it has once it
+	// is not waiting.
+	ID     uuid.UUID `json:"id"`
+	FormID uuid.UUID `json:"form_id"`
+	// Source is common.FormSignupSourceForm or common.FormSignupSourceAPI.
+	Source string `json:"source"`
+	// Status is one of the common.FormSignupStatus constants.
+	Status string `json:"status"`
+	// Email is the address at the time of the sign-up.
+	Email string `json:"email"`
+	// ContactID is the contact who joined. For a sign-up with the form it is
+	// nil while the sign-up is waiting, also when a contact has the address.
+	// For a sign-up of the API it is the contact that was added. It stays
+	// after the contact is deleted.
+	ContactID *uuid.UUID `json:"contact_id"`
+	// PageURL is the page where the person signed up. It is nil for a sign-up of
+	// the API, and when the person's browser did not name the page.
+	PageURL *string `json:"page_url"`
+	// SignedUpAt is when the person signed up, or was added through the API.
+	SignedUpAt time.Time `json:"signed_up_at"`
+	// ConfirmedAt is when the person confirmed. It is nil while the sign-up is
+	// waiting, and when they joined at once with single opt-in.
+	ConfirmedAt *time.Time `json:"confirmed_at"`
+	// ExpiresAt is when a waiting sign-up is deleted if nobody confirms it, 21
+	// days after the sign-up, nil for the others.
+	ExpiresAt *time.Time `json:"expires_at"`
+	// Sandbox is whether the confirmation emails go to the sandbox, as those
+	// of an API key whose sending mode is sandbox do. Such a sign-up is not
+	// counted in Signups and Confirmations of the form.
+	Sandbox bool `json:"sandbox"`
+	// LastConfirmationEmail is the last confirmation email of the sign-up, nil
+	// without one, as with single opt-in.
+	LastConfirmationEmail *FormSignupEmail `json:"last_confirmation_email"`
+}
+
+// FormSignupEmail is the last confirmation email of a sign-up.
+type FormSignupEmail struct {
+	// Status is one of the common.FormSignupEmailStatus constants.
+	Status string `json:"status"`
+	// Reason is why the email failed, nil without a reason. A queued email can
+	// have one too: that of a try that failed and is made again.
+	Reason *string `json:"reason"`
+	// MessageID is the message of the email, for GetMessage. It is set just
+	// before the email goes out, so GetMessage can answer 404, as it does once
+	// the message log no longer has the message. It is nil until then, so also
+	// for an email that failed earlier, such as one to a suppressed address.
+	MessageID *uuid.UUID `json:"message_id"`
+	// SentAt is when the email went out, nil until then.
+	SentAt *time.Time `json:"sent_at"`
+}
+
+// PaginatedFormSignupsResponse represents a page of the sign-ups of a form.
+type PaginatedFormSignupsResponse struct {
+	Object     string            `json:"object"`
+	Data       []FormSignup      `json:"data"`
 	Pagination ContactPagination `json:"pagination"`
 }

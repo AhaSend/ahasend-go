@@ -19,11 +19,13 @@ func main() {
 
 	listID := uuid.MustParse("11111111-1111-4111-8111-111111111111")
 
-	// Fields you leave nil come from your Branding and the first texts of the
-	// form's language. The new form is off until you publish it.
+	// The form is in English and German. Fields you leave nil come from your
+	// default unsubscribe page and from AhaSend's texts in each language. The
+	// new form is off until you publish it.
 	response, _, err := client.FormsAPI.CreateForm(ctx, accountID, requests.CreateFormRequest{
-		Name:    "Newsletter sign-up",
-		ListIDs: []uuid.UUID{listID},
+		Name:     "Newsletter sign-up",
+		Language: ahasend.String("en"),
+		ListIDs:  []uuid.UUID{listID},
 		From: requests.FormSenderInput{
 			Email: ahasend.String("news@example.com"),
 			Name:  ahasend.String("Example News"),
@@ -31,6 +33,11 @@ func main() {
 		Content: &requests.FormContentInput{
 			Heading:    ahasend.String("Get our monthly news"),
 			PrivacyURL: ahasend.String("https://example.com/privacy"),
+		},
+		Translations: map[string]requests.FormTranslationInput{
+			"de": {Content: &requests.FormTranslationContentInput{
+				Heading: ahasend.String("Unsere News, jeden Monat"),
+			}},
 		},
 	})
 	if err != nil {
